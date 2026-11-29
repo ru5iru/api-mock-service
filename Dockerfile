@@ -17,7 +17,7 @@ RUN mkdir -p bootstrap/cache storage/app/private storage/framework/cache/data \
         storage/framework/sessions storage/framework/testing storage/framework/views storage/logs \
     && composer install --no-interaction --prefer-dist --optimize-autoloader \
         $(if [ "$APP_ENV" = "production" ]; then echo "--no-dev"; fi) \
-    && chown -R www-data:www-data storage bootstrap/cache \
+    && chown -R www-data:www-data /var/www/html \
     && chmod +x docker/entrypoint.sh
 
 COPY docker/php/opcache.ini /usr/local/etc/php/conf.d/opcache.ini
