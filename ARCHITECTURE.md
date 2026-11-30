@@ -112,3 +112,5 @@ Do not change these responses without updating the client contract in [docs/ARCH
 | Agent conventions | [AGENTS.md](AGENTS.md) |
 | Contributing | [CONTRIBUTING.md](CONTRIBUTING.md) |
 | Security policy | [SECURITY.md](SECURITY.md) |
+| Key design decisions and rationale | [DECISION_LOG.md](DECISION_LOG.md) |
+| Non-obvious constraints and pitfalls | [LEARNINGS.md](LEARNINGS.md) |
