@@ -2,6 +2,13 @@
 
 This file is intended to be read by AI coding agents at the start of any session on MockDeck. It describes the architecture, invariants, testing workflow, and conventions you must follow when working on this repository.
 
+**Also read at session start:**
+
+| File | When it matters |
+|------|-----------------|
+| [DECISION_LOG.md](DECISION_LOG.md) | Before proposing any structural change — explains *why* key design choices were made and what must not be undone |
+| [LEARNINGS.md](LEARNINGS.md) | Before touching PHP services, Playwright tests, Docker config, or CI — catalogues non-obvious constraints and pitfalls |
+
 ---
 
 ## Repository layout

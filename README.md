@@ -325,6 +325,11 @@ Documentation map:
 - [Validation guide](docs/VALIDATION.md) — automated checks and manual smoke scenarios
 - [Architecture guide](docs/ARCHITECTURE.md) — matching, templates, persistence, and extension boundaries
 - [UI guide](docs/UI_GUIDE.md) — tokens, components, themes, copy, code surfaces, and accessibility
+- [Decision log](DECISION_LOG.md) — why key architectural and product decisions were made
+- [Learnings](LEARNINGS.md) — non-obvious constraints and pitfalls for contributors and agents
+- [Agent guide](AGENTS.md) — invariants, test commands, and conventions for AI coding sessions
+- [Contributing](CONTRIBUTING.md) — bug reporting, dev setup, branch and PR workflow
+- [Security policy](SECURITY.md) — scope, disclosure process, and design decisions that are not vulnerabilities
 
 Read the architecture guide before changing canonicalization, matching, response rendering, or portable configuration.
 
