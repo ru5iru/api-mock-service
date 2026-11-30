@@ -49,9 +49,11 @@ try {
         await page.locator('[data-registry-empty="collection"]').waitFor();
         await search.fill('missing'); await page.locator('[data-registry-empty="filtered"]').waitFor(); await clear();
         const tagMenu = page.locator('.tag-filter-picker');
-        await tagMenu.scrollIntoViewIfNeeded(); // ensure dropdown has room before opening
+        await tagMenu.scrollIntoViewIfNeeded(); // ensure container has room before opening
         await tagMenu.locator('summary').click();
-        await tagMenu.getByLabel('Filter by tag Registry workspace Retry').check({ force: true }); await count(2);
+        const tagCheckbox = tagMenu.getByLabel('Filter by tag Registry workspace Retry');
+        await tagCheckbox.scrollIntoViewIfNeeded(); // dropdown content may push checkbox below viewport
+        await tagCheckbox.check({ force: true }); await count(2);
         await page.keyboard.press('Escape'); await clear();
         // Selection spans pages/filters; mixed state must be native indeterminate.
         await rows.first().locator('.row-select input').check();
