@@ -379,7 +379,7 @@ Container CI additionally runs `ConcurrentMcpMutationTest` with `MOCKDECK_MCP_CO
 
 The CI browser job runs this suite after its normal smoke checks. It covers light/dark themes at 390/740/1440px, reachable Environment actions and error focus, retained drafts, History readability/focus return, nested Copy keyboard behavior, response identity/draft status, autocomplete through a Livewire morph, tooltip Escape, callback historical evidence/redaction, documentation search/jump, and Native/Postman prospective changes. Browser captures go to the existing CI artifact directory. Physical-device gestures and screen-reader speech still require manual testing.
 
-The critique and endpoint-editor suites' zoom check is 200% **CSS zoom**, not real browser zoom. These maintained regression suites do not yet cover 320px, real browser zoom at 400%, axe scans or screen readers. Phase 0 findings are **known issues** documented separately in [PHASE0-RUNTIME.md](PHASE0-RUNTIME.md); they are not additional coverage in these scripts.
+The critique and endpoint-editor suites' zoom check is 200% **CSS zoom**, not real browser zoom. These maintained regression suites do not yet cover 320px, real browser zoom at 400%, axe scans or screen readers. Phase 0 findings are **known issues**; they are not additional coverage in these scripts.
 
 ## Endpoint Create/Edit regression coverage
 
