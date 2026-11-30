@@ -76,12 +76,10 @@ Commit message format:
 
 <optional body — what problem this solves and why this approach>
 
-Co-Authored-By: Claude Sonnet 4.6 <noreply@anthropic.com>
-Claude-Session: https://claude.ai/code/session_<id>
-Co-Authored-By: ru5iru <92708089+ru5iru@users.noreply.github.com>
+[Co-Authored-By: <name> <email>  ← optional, for pair-programmed or AI-assisted commits]
 ```
 
-Omit the `Co-Authored-By` lines for commits that are entirely your own work.
+Add `Co-Authored-By` trailers when credit is shared (e.g. pair programming or AI assistance). Omit them for commits that are entirely your own work.
 
 Type tokens: `feat`, `fix`, `docs`, `refactor`, `test`, `chore`.
 
@@ -101,10 +99,6 @@ gh pr create --base main \
 - [ ] CI `test` job green
 - [ ] CI `containers` job green
 - [ ] <any manual verification step>
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
-
-https://claude.ai/code/session_<id>
 EOF
 )"
 ```
