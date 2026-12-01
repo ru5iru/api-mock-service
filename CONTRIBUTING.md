@@ -87,20 +87,32 @@ Scope examples: `callbacks`, `mcp`, `nginx`, `config`, `pruning`, `auth`.
 
 ### 4. Open a PR
 
-```bash
-gh pr create --base main \
-  --title "<short title matching the commit>" \
-  --body "$(cat <<'EOF'
-## Summary
-- <bullet per meaningful change>
+Five PR templates live in `.github/PULL_REQUEST_TEMPLATE/`, one per branch type. GitHub does not auto-select a template from the branch name — pick one via the `template` query parameter or the GitHub web UI chooser:
 
-## Test plan
-- [ ] `make validate` passes locally
-- [ ] CI `test` job green
-- [ ] CI `containers` job green
-- [ ] <any manual verification step>
-EOF
-)"
+| Branch prefix | Template |
+|---------------|----------|
+| `feat/` | [`feature.md`](.github/PULL_REQUEST_TEMPLATE/feature.md) |
+| `fix/` | [`fix.md`](.github/PULL_REQUEST_TEMPLATE/fix.md) |
+| `docs/` | [`docs.md`](.github/PULL_REQUEST_TEMPLATE/docs.md) |
+| `refactor/` | [`refactor.md`](.github/PULL_REQUEST_TEMPLATE/refactor.md) |
+| `test/` | [`test.md`](.github/PULL_REQUEST_TEMPLATE/test.md) |
+
+**Web UI:** when opening a PR on GitHub, click the template chooser dropdown next to the description field.
+
+**CLI:** pass `--body-file` with a local copy, or open the URL with `?template=<filename>`:
+
+```bash
+# open the browser to pre-fill the right template
+gh pr create --base master --title "<title>" --web
+# GitHub will show the chooser; select the matching template
+```
+
+If you are writing the body inline:
+
+```bash
+gh pr create --base master \
+  --title "<short title matching the commit>" \
+  --body "$(cat .github/PULL_REQUEST_TEMPLATE/fix.md)"
 ```
 
 ### 5. Review and merge

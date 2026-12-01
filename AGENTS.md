@@ -167,18 +167,7 @@ Commit message format:
 [<any other trailers confirmed by operator>]
 ```
 
-PR description format:
-```
-## Summary
-- <bullet per meaningful change>
-
-## Test plan
-- [ ] CI `test` job green
-- [ ] CI `containers` job green
-- [ ] <manual verification step>
-
-[attribution footer confirmed by operator]
-```
+PR description: use the matching template from `.github/PULL_REQUEST_TEMPLATE/` — one file per branch type (`feature.md`, `fix.md`, `docs.md`, `refactor.md`, `test.md`). See [CONTRIBUTING.md](CONTRIBUTING.md) for how to select a template from the CLI or the GitHub web UI.
 
 Squash-merge after CI is green and at least one review has approved. Delete the branch after merge.
 
