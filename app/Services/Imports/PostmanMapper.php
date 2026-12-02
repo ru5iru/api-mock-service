@@ -94,6 +94,10 @@ final readonly class PostmanMapper implements ImportMapper
                     foreach ($scripts as $script) {
                         $type = $script['type'] === 'prerequest' ? 'Pre-request' : 'Test';
                         $warnings[] = $type.' script present ('.$script['line_count'].' lines); not imported or executed.';
+                        if ($script['set_names'] !== []) {
+                            $scriptScope = array_fill_keys($script['set_names'], null);
+                            $variables->observe($scriptScope, $type.' script');
+                        }
                     }
                     $examples = [];
                     foreach ($this->list($entry['response'] ?? [], 'Saved responses') as $example) {
