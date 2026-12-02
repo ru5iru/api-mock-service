@@ -4,6 +4,8 @@ All notable changes to MockDeck are documented here.
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-02
+
 ### Added
 
 - **MCP server** — 18 tools in three phases covering the full mock lifecycle:
