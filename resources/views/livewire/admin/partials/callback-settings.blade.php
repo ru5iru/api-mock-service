@@ -1,6 +1,6 @@
             <div class="callback-fields">
-                <label class="toggle-inline"><input type="checkbox" wire:model.live="callbackEnabled"><span>Enable callback</span></label>
-                <p class="field-help">For a new delivery, URL, headers and body are resolved when the worker runs the job, using the invocation's bound Environment and its current values and the current saved callback settings; retries reuse those resolved values. Disabling a callback stops enqueues from future mock calls but does not cancel a delivery already queued.</p>
+                <label class="toggle-inline toggle-row callback-enable-row"><input type="checkbox" wire:model.live="callbackEnabled"><span>Enable callback</span></label>
+
                 <h4 class="callback-group-heading">Delivery</h4>
                 <div class="field-row two">
                     <div class="field">
@@ -17,13 +17,14 @@
                         </select>
                     </div>
                 </div>
+<p class="field-help">For a new delivery, URL, headers and body are resolved when the worker runs the job, using the invocation's bound Environment and its current values and the current saved callback settings; retries reuse those resolved values. Disabling a callback stops enqueues from future mock calls but does not cancel a delivery already queued.</p>
                 <div class="field">
                     <label for="callback-headers">Headers <span>JSON object</span></label>
                     <textarea id="callback-headers" class="code-input compact" rows="4" spellcheck="false" wire:model="callbackHeadersJson"></textarea>
                     @error('callbackHeadersJson') <p class="field-error" data-error-for="{{ 'callbackHeadersJson' }}">{{ $message }}</p> @enderror
                 </div>
                 <div class="field">
-                    <p class="field-help">Callback generation shares the response's Locale and Seed settings in the Response tab.</p>
+                    <p class="field-help">Callback generation shares the response's Locale and Seed settings in the Responses pane in Editor.</p>
                     <div class="template-toolbar">
                         <div class="segmented-control" role="group" aria-label="Callback body editor view">
                             <span class="disabled-tooltip" @if (! $callbackBuilderSupported) tabindex="0" aria-label="Builder unavailable. This callback body uses features the builder cannot show; continue editing JSON." title="This callback body uses features the builder cannot show; continue editing JSON." @endif>
@@ -71,7 +72,7 @@
                     @else
                         <div data-template-editor-root>
                             <label for="callback-body">Body <span>JSON template</span></label>
-                            <textarea id="callback-body" class="code-input compact" rows="8" spellcheck="false" wire:model.live.debounce.400ms="callbackBody" data-template-editor role="combobox" aria-autocomplete="list" aria-haspopup="listbox" aria-expanded="false" aria-controls="callback-method-suggestions"></textarea>
+                            <textarea id="callback-body" class="code-input compact" rows="12" spellcheck="false" wire:model.live.debounce.400ms="callbackBody" data-template-editor role="combobox" aria-autocomplete="list" aria-haspopup="listbox" aria-expanded="false" aria-controls="callback-method-suggestions"></textarea>
                             <div id="callback-method-suggestions" class="template-autocomplete" data-template-autocomplete role="listbox" aria-label="Callback Faker method suggestions" wire:ignore hidden></div>
                         </div>
                     @endif

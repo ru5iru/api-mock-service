@@ -1,6 +1,7 @@
 (function () {
     'use strict';
     const active = new Map();
+    const tipCloseTimers = new WeakMap();
     function close(panel) {
         if (panel?.matches(':popover-open')) panel.hidePopover();
         active.delete(panel);
@@ -9,7 +10,9 @@
         let rect = anchor.getBoundingClientRect();
         const gap = 8;
         const edge = 16;
-        const sticky = document.querySelector('[data-sticky-action-bar]')?.getBoundingClientRect().height ?? 0;
+        const actionBar = document.querySelector('[data-sticky-action-bar]');
+        const headerAction = actionBar && getComputedStyle(actionBar).getPropertyValue('--actionbar-placement').trim() === 'header';
+        const sticky = headerAction ? 0 : actionBar?.getBoundingClientRect().height ?? 0;
         const ceiling = anchor.closest('.topbar') ? edge : Math.max(edge, (document.querySelector('.topbar')?.getBoundingClientRect().bottom ?? 0) + gap);
         let floor = window.innerHeight - sticky - edge;
         if (panel.hasAttribute('data-overlay-editor')) {
@@ -77,11 +80,20 @@
     new MutationObserver(refresh).observe(document.body, { childList: true, subtree: true });
     document.addEventListener('pointerover', (event) => {
         const tip = event.target.closest?.('.help-tip');
+        if (tip) clearTimeout(tipCloseTimers.get(tip));
         if (tip && !tip.hasAttribute('data-tip-dismissed')) open(tip, tip.querySelector('.help-tip-content'));
     });
     document.addEventListener('pointerout', (event) => {
         const tip = event.target.closest?.('.help-tip');
-        if (tip && !tip.contains(event.relatedTarget) && !tip.contains(document.activeElement)) close(tip.querySelector('.help-tip-content'));
+        if (tip && !tip.contains(event.relatedTarget) && !tip.contains(document.activeElement)) {
+            tipCloseTimers.set(tip, setTimeout(() => {
+                const panel = tip.querySelector('.help-tip-content');
+                if (!tip.matches(':hover') && !panel?.matches(':hover') && !tip.contains(document.activeElement)) {
+                    close(panel);
+                    tip.removeAttribute('data-tip-dismissed');
+                }
+            }, 150));
+        }
     });
     document.addEventListener('focusin', (event) => {
         const tip = event.target.closest?.('.help-tip');
@@ -96,11 +108,11 @@
     });
     document.addEventListener('keydown', (event) => {
         if (event.key !== 'Escape') return;
-        const tip = document.activeElement?.closest('.help-tip');
-        if (tip) {
-            tip.setAttribute('data-tip-dismissed', '');
-            close(tip.querySelector('.help-tip-content'));
-        }
+        active.forEach((anchor, panel) => {
+            if (!anchor.matches('.help-tip')) return;
+            anchor.setAttribute('data-tip-dismissed', '');
+            close(panel);
+        });
     });
     window.MockDeckPanels = { open, close, position };
 }());

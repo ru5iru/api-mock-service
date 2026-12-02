@@ -6,6 +6,11 @@
     </x-page-header>
 
     <div class="docs-grid">
+        <section id="workbench-navigation" class="card docs-card docs-wide">
+            <h2>Workbench navigation</h2>
+            <p>Use the rail for Endpoints, Logs, Import/export, Environments and Documentation. In an endpoint, Editor contains Request, Matching and Responses; Callback and Settings have their own tabs. History opens the existing version comparison. Changes are saved only by the labelled save commands.</p>
+            <p>Logs open a request or callback inspector beside the list on wide screens. On narrow screens, use Back to list to return to the selected row. Environment selection for editing does not change the active Environment.</p>
+        </section>
         <div class="card docs-searchbar docs-wide" role="search" aria-label="Documentation">
             <label class="field"><span>Search documentation</span><input type="search" data-docs-search placeholder="Search commands, matching, callbacks…" aria-describedby="docs-results"></label>
             <label class="field"><span>Section</span><select class="ui-select" data-docs-jump><option value="">Jump to a section…</option></select></label>
@@ -141,7 +146,7 @@ curl -v http://127.0.0.1:18473/up</code></pre></div>
                 <li>Copy the MockDeck cURL from the endpoint list and call it to verify the result.</li>
             </ol>
             <h3>Endpoint state and priority</h3>
-            <p>An endpoint with zero saved responses shows a <strong>No response</strong> badge and an <strong>Add response</strong> link in the registry. The link opens the Response tab, where the note explains the diagnostic 500 until a response is saved. The note and tab cue clear after saving, including for imported Postman requests with no saved examples. No placeholder response is created.</p>
+            <p>An endpoint with zero saved responses shows a <strong>No response</strong> badge and an <strong>Add response</strong> link in the registry. The link opens the Responses pane in Editor, where the note explains the diagnostic 500 until a response is saved. The note and pane cue clear after saving, including for imported Postman requests with no saved examples. No placeholder response is created.</p>
             <p>Disabled endpoints never participate in matching. When multiple enabled endpoints could match, the highest priority wins. If priorities are equal, the more specific signature wins.</p>
             <h3>Saving endpoint and response drafts</h3>
             <p>On an existing endpoint, <strong>Save changes</strong> validates request, matching and organization settings before saving response/selection/callback drafts. A preflight rejection leaves all drafts unsaved. The response drafts then commit in their own transaction, followed by the endpoint save with validation again. These saves are not atomic across both components: another editor can create a conflict between preflight and the endpoint save, leaving the response changes saved and the request settings unsaved.</p>
@@ -157,11 +162,12 @@ curl -v http://127.0.0.1:18473/up</code></pre></div>
             <p>Search endpoint name, method, path, or raw cURL. Filter by method and enabled state, then sort by recent update, name, or priority.</p>
             <ul>
                 <li>Select a row to edit its request and response pool.</li>
-                <li>Use the row menu to enable/disable, duplicate, copy the mock-host cURL, or delete.</li>
+                <li>Use the visible row switch, Copy mock curl and Edit controls; the More actions menu contains Duplicate and Delete.</li>
                 <li>Duplicated endpoints start disabled so they cannot immediately compete with the source signature.</li>
-                <li>Select individual rows or the current page for bulk enable, disable, export, or delete.</li>
+                <li>Select individual rows or the current page for bulk enable, disable, move to collection, add tags, export, or delete. Selection is kept across pages and filters; review the total and on-page counts. Clear selection clears all selected rows.</li>
                 <li>Disabled endpoints retain their configuration but never participate in matching.</li>
             </ul>
+            <p>Filter labels remain visible above Method, State, Sort and Collection. Empty collections and empty searches explain how to recover. Recent requests is a collapsible section below the registry, with the existing Pause/Resume and full-log link inside.</p>
         </section>
 
         <section id="request-matching" class="card docs-card">
@@ -202,7 +208,7 @@ curl -v http://127.0.0.1:18473/up</code></pre></div>
                 <li><strong>Static:</strong> returned exactly as stored; dollar signs and braces remain literal.</li>
                 <li><strong>Template:</strong> parsed and rendered for every matching request.</li>
             </ul>
-            <p>Choose <strong>Weighted</strong>, <strong>Sequence</strong>, or <strong>Rule-based</strong> above the configured response list, then select <strong>Save selection</strong>. Sequence uses the existing row drag handles (or up/down controls); choose Repeat last, Loop, or Not found on exhaustion. The next-call readout and confirmed Reset sequence are scoped to the active environment.</p>
+            <p>Use <strong>Selection &amp; pool</strong> in Responses to jump to the configured list without losing body drafts; <strong>Response editor</strong> returns to the form. Choose <strong>Weighted</strong>, <strong>Sequence</strong>, or <strong>Rule-based</strong>, then select <strong>Save selection</strong>. Weighted percentages describe saved weights, rounded to one decimal. Reorder controls sit directly on Sequence and Rule rows; Rule Conditions no longer require opening metadata Details. Sequence uses the existing row drag handles (or up/down controls); choose Repeat last, Loop, or Not found on exhaustion. The next-call readout and confirmed Reset sequence are scoped to the active environment.</p>
             <p>Rule-based selection combines each response's Conditions with AND, tries responses in ascending condition priority, and requires exactly one Default / fallback. Drag responses to change global rule priority. The saved fallback cannot be deleted until a replacement has been selected and saved. Selection preview shows the next response or ordered conditions without advancing runtime state.</p>
             <p>The request must first match this endpoint by method, path/query, retained headers and body; rules then choose among its responses. A rule cannot make a different request match. To vary a header or query value, exclude it in Matching first, then choose the response with a rule.</p>
         </section>
@@ -221,7 +227,7 @@ curl -v http://127.0.0.1:18473/up</code></pre></div>
 
         <section id="response-templating" class="card docs-card docs-wide">
             <h2>Response templating</h2>
-            <p>Choose <strong>Body → Template</strong> to generate response JSON with Faker data. Templating is opt-in per response; existing static responses are unchanged. Preview and live serving use the same server-side parser and renderer.</p>
+            <p>In <strong>Editor → Responses</strong>, choose <strong>Body → Template</strong> to generate response JSON with Faker data. Templating is opt-in per response; existing static responses are unchanged. Preview and live serving use the same server-side parser and renderer.</p>
             <p>The backend maps supported Faker.js-shaped method names to FakerPHP 1.24. No Faker runtime or template evaluator is shipped to the browser. Successful templates default to <code>application/json</code> when the response does not define Content-Type.</p>
             <p>In the JSON editor, use <code>$request.method</code>, <code>$request.url</code>, <code>$request.id</code>, <code>$request.body</code>, <code>$request.json.user.name</code>, and <code>@verbatim{{env.KEY}}@endverbatim</code>. Inline text such as <code>@verbatimHello {{$request.method}}@endverbatim</code> works too. Preview labels its synthetic request samples. Missing JSON paths resolve to null; bodies over 64 KiB omit body/JSON context and produce a visible warning in Logs. Request/environment tokens require the JSON editor in this wave.</p>
             <h3>Workflow</h3>
@@ -229,7 +235,7 @@ curl -v http://127.0.0.1:18473/up</code></pre></div>
                 <li>Choose <strong>Builder</strong> for a simple schema or <strong>JSON</strong> for the complete language.</li>
                 <li>Select a locale and seed mode. Fixed and request-signature seeds make output repeatable.</li>
                 <li>Build or type the template. Validation identifies errors by JSON pointer, line, and column.</li>
-                <li>Review the preview, byte count, render time, warnings, and errors. Use <strong>Regenerate</strong> to render again.</li>
+                <li>Review the preview, byte count, render time, warnings, and errors. Use <strong>Regenerate</strong> to render again. The <strong>Sample data</strong> label and synthetic-context notice distinguish this output from captured traffic; previewing does not save configuration or advance counters.</li>
                 <li>Save when no error issues remain. Warnings do not block saving.</li>
             </ol>
             <h3>Complete example</h3>
@@ -380,7 +386,7 @@ curl -v http://127.0.0.1:18473/up</code></pre></div>
             <p>In Matching, toggle Exclude beside individual query parameters or headers. Excluded values remain visible for review; coarse header policies disable redundant controls. In Request, enable Use path parameters, then convert and name individual segment chips.</p>
             <p>A path such as <code>/users/{id}</code> matches one segment. Query, retained headers and body still match exactly. Literal paths win at equal priority. V6 applies only to endpoints using exclusions or patterns; existing signatures remain unchanged.</p>
             <p>Response and callback JSON templates can use <code>$request.path.id</code>. Preview uses sample captures. These tokens stay in the JSON editor.</p>
-            <p>In Response, expand Fault injection for probability, bounded delay, malformed JSON/XML, byte truncation or Timeout (long delay). Timeout is an approximation: proxy and worker limits still apply. TCP connection reset is not offered. Faulted calls remain counted and are labelled in Logs.</p>
+            <p>In Editor → Responses, expand Fault injection for probability, bounded delay, malformed JSON/XML, byte truncation or Timeout (long delay). Timeout is an approximation: proxy and worker limits still apply. TCP connection reset is not offered. Faulted calls remain counted and are labelled in Logs.</p>
         </section>
         <section id="verification" class="card docs-card">
             <h2>CI verification</h2>
@@ -418,6 +424,8 @@ curl -v http://127.0.0.1:18473/up</code></pre></div>
 
         <section id="preferences-accessibility" class="card docs-card">
             <h2>Theme and accessibility</h2>
+            <p>The workbench rail opens Endpoints, Logs, Import / export, Environments and Documentation. Toggle workspace sidebar collapses the desktop sidebar; on smaller screens it opens a temporary sidebar dismissed with Escape. Endpoint creation/editing includes a separate, paginated endpoint search. The registry retains all filters and bulk actions. Endpoint editing uses Editor, Callback and Settings. Editor places Request/Matching and the draft Signature on the left, with Responses on the right; narrow layouts stack them. Settings owns priority, enabled state, collection, tags and Environment overrides. The response picker preserves separate drafts, and New response does not save a record. Saved-endpoint Copy mock curl uses saved values, resolved at click time. Old request/matching/response tab links still open Editor.</p>
+            <p>Open shortcut help with ? or the footer Shortcuts button and clear Enable N, / and ? shortcuts outside text fields to disable single-character shortcuts. Ctrl/⌘+Enter still saves. Only presentation preferences are remembered by the workbench; request data and secrets are not stored locally.</p>
             <ul>
                 <li>Choose System, Light, or Dark from the header. Explicit choices persist in this browser; System follows live operating-system changes.</li>
                 <li>The in-app brand icon follows the effective dashboard theme. The browser favicon follows the browser/system colour preference.</li>

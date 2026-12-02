@@ -379,10 +379,48 @@ Container CI additionally runs `ConcurrentMcpMutationTest` with `MOCKDECK_MCP_CO
 
 The CI browser job runs this suite after its normal smoke checks. It covers light/dark themes at 390/740/1440px, reachable Environment actions and error focus, retained drafts, History readability/focus return, nested Copy keyboard behavior, response identity/draft status, autocomplete through a Livewire morph, tooltip Escape, callback historical evidence/redaction, documentation search/jump, and Native/Postman prospective changes. Browser captures go to the existing CI artifact directory. Physical-device gestures and screen-reader speech still require manual testing.
 
-The critique and endpoint-editor suites' zoom check is 200% **CSS zoom**, not real browser zoom. These maintained regression suites do not yet cover 320px, real browser zoom at 400%, axe scans or screen readers. Phase 0 findings are **known issues** documented separately in [PHASE0-RUNTIME.md](PHASE0-RUNTIME.md); they are not additional coverage in these scripts.
+The critique and endpoint-editor suites' zoom check is 200% **CSS zoom**, not real browser zoom. These maintained regression suites do not yet cover 320px, real browser zoom at 400%, axe scans or screen readers. Phase 0 findings are **known issues**; they are not additional coverage in these scripts.
 
 ## Endpoint Create/Edit regression coverage
 
 `make browser-regression-test` includes `tests/Browser/endpoint-editor-regressions.mjs` in the existing CI browser job. With the same explicitly disposable database and `MOCKDECK_BROWSER_FIXTURE=1`, it covers both themes at 390/740/1440px, local response save versus selection drafts, callback save/test provenance, N-shortcut cancellation, duplicate Builder recovery, tooltip descriptions, nested control reachability and 200% CSS zoom. It never sends a callback. It writes fixtures and must not target an operator database.
 
 PHP regression classes `EndpointSelectionDraftTest`, `CallbackTestProvenanceTest`, `BuilderDuplicateKeysTest`, `EditorErrorDestinationsTest` and `EditorSequenceStatusTest` are discovered by the existing `php artisan test` job. Node tests exercise scoped dirty-state and error-focus behavior and catalog retry/cache recovery. CI configuration is not evidence of a successful remote run; record actual results separately.
+
+## Workbench foundation verification
+
+`make browser-test` now includes `tests/Browser/workbench-smoke.mjs`, also reached by the existing CI browser job. It reads the application without fixture writes and checks both themes, destination routes, persistent header, sidebar preference/overlay/Escape, the Editor / Callback / Settings task tabs and Request / Matching subtabs, tooltip hover and Escape, 24px help targets, single-character-shortcut opt-out, and document reflow at 1024/390/320px. Screenshots use MOCKDECK_SCREENSHOT_DIR.
+
+`Tests\Feature\WorkbenchShellTest` checks route markup, bounded explorer pagination/search/active identity and ordinary/run/credential boundaries through the real Livewire component. `tests/Frontend/workbench.test.mjs` exercises storage and input preference state independently of a browser. The existing native format, matching, save-result, sensitive-output, callback and import suites remain release requirements. See [UI_UPGRADE.md](UI_UPGRADE.md) for completed and blocked migration items. A native PHP/SQLite check does not replace Docker/PostgreSQL or real zoom/screen-reader verification.
+
+
+## Registry workspace milestone
+
+Run `MOCKDECK_BROWSER_FIXTURE=1 make browser-registry-test` only against a **fresh disposable database** and its running instance (`MOCKDECK_BASE_URL`). The fixture refuses unrelated endpoint records, creates only Registry workspace examples and cleans its own endpoints between themes. CI runs this target before the other fixture-writing browser checks on its isolated SQLite instance. The workflow wiring does not itself prove a remote CI pass.
+
+The script checks selected-state containment/control geometry at 1440/1024/740/390/320px in both themes, plus selected-option text fit at <=440px. At desktop it exercises method/state/collection/tag filters, result counts, name/priority sorting, pagination, native mixed selection, selection across pages/filters, every bulk action, independent persisted-state reads, row toggle/duplicate/delete/copy/edit, native 1.5 download and shared confirmation cancellation. It also checks empty states and keyboard collapse/open of recent activity. `RegistryWorkspaceTest` covers the same service-backed contracts in PHPUnit. Existing `endpoint-registry-smoke.mjs` remains the separate ten-width alignment/content-extreme regression; run it on a different fresh fixture database.
+
+Browser output may be redirected outside the repository. Do not commit screenshots, runtime databases or generated logs. Full Docker/PostgreSQL validation, screen-reader announcements, touch and real 400% zoom require separate checks; native SQLite passes do not replace them.
+
+
+## Endpoint workspace verification
+
+`make browser-editor-test` runs `tests/Browser/endpoint-workspace-smoke.mjs` against an explicitly disposable instance (`MOCKDECK_BROWSER_FIXTURE=1`). The PHP fixture process and running application must use that same disposable database, key and configuration; never enable this fixture flag on an operator instance. It exercises both themes: new request → existing no-response diagnostic 500 → saved literal response 201, legacy deep links, one mounted response manager, saved-response/new-response draft retention, callback selection, inline collection/tag creation, invalid and successful global saves with independent database reads, task/subtab keyboard navigation, cancelled dirty navigation, clipboard copy and 1440/1024/390/320 geometry. Desktop workflows and viewport geometry are different assertions; this is not a claim that every advanced response operation was exercised at every width.
+
+`EndpointWorkspaceTest` verifies task/deep-link mapping, signature/native-export immutability during navigation, sibling form/save boundaries, draft restoration and action-time Environment resolution through the shared `CopiesMockCurl` concern. Existing save-result, matching, selection, template, fault, callback and portability tests remain required. The browser helper `editor-navigation.mjs` operates the visible task/subtab controls and waits for the destination panel; it does not bypass them with legacy URLs. CI invokes the editor smoke after its fresh-database registry smoke. Remote CI execution must still be checked separately.
+
+See the dated endpoint ledger in [UI_UPGRADE.md](UI_UPGRADE.md) for actual local results and BLOCKED Docker/PostgreSQL/accessibility checks.
+
+
+## Response authoring workspace verification
+
+`make browser-response-test` runs `tests/Browser/response-authoring-smoke.mjs` in both themes against an explicitly disposable database. Set `MOCKDECK_BROWSER_FIXTURE=1` only for that instance and point the running app plus fixture PHP process at the same database/key/configuration. The script preserves existing configuration: an independent database snapshot before and after verifies endpoint/response attributes, revisions and call-state counts. It exercises literal Static-body draft retention, fixed/random/request-signature seeds, locale selection, structured errors/warnings and disabled save, JSON-only context, nested Builder reorder, catalog selection/arguments, preview output and1440/1024/390/320 geometry. Screenshots use `MOCKDECK_SCREENSHOT_DIR`. The existing CI browser job invokes it after the editor smoke; this source wiring alone does not prove a remote CI result.
+
+`ResponseAuthoringWorkspaceTest` supplies direct Livewire/service coverage of repeatable samples without persistence, nested conversion/reordering, invalid tokens and lossless JSON-only fallback. Existing DashboardTest, template compiler/context/API, save-draft, callback and selection regression suites remain required. See [UI_UPGRADE.md](UI_UPGRADE.md) for executed results and environment-blocked checks.
+
+
+## Selection and fault workspace verification
+
+`make browser-selection-test` writes fixtures and makes real mock HTTP calls. Set `MOCKDECK_BROWSER_FIXTURE=1` only for a disposable instance; the fixture PHP process and application must use the same disposable database/key/configuration. CI invokes it after the response-authoring smoke. It exercises saved-weight summaries, Sequence503→503→200 with repeat-last, keyboard/pointer order, preview without runtime writes, scoped reset retaining counts/another Environment, Rule condition/fallback selection and protected fallback deletion, invalid fault bounds, all four fault types through real serving and exact matched counters. Geometry/captures cover1440/1024/390/320; pointer drag runs on desktop where both rows are visible. `SelectionWorkspaceTest` independently checks saved/draft probability meaning, unchanged runtime through navigation/preview, direct Rule controls and unsupported-fault validation. Existing WaveOneEditorTest, FaultEditorTest, selection/fault serving, concurrency, portability and save-draft suites remain required. Runtime results and blocked checks are recorded in [UI_UPGRADE.md](UI_UPGRADE.md); CI wiring is not a remote CI result.
+
+The response-authoring catalog check waits for shared animation-frame panel positioning before asserting320px containment. Visibility alone precedes placement. The original bounds assertion remains; a persistent overflow still fails within the bounded poll.

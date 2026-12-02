@@ -8,6 +8,7 @@ use App\Models\MockResponse;
 use App\Services\Templates\ResponseTemplateEngine;
 use App\Services\Templates\TemplateContext;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use InvalidArgumentException;
 use Throwable;
 
@@ -140,6 +141,43 @@ final readonly class CallbackDelivery
             || strlen($url) > 2048 || preg_match('/[\r\n]/', $url) === 1) {
             throw new InvalidArgumentException('Callback target must be a well-formed HTTP(S) URL.');
         }
+
+        $host = $parts['host'];
+
+        // Block bare IP literals that fall in private / loopback / link-local ranges.
+        // DNS-based resolution for hostname targets is intentionally omitted: per-request
+        // lookups are vulnerable to DNS rebinding and add latency; egress firewall rules
+        // (e.g. a Docker network policy or cloud security group) are the recommended
+        // control for hostname-based SSRF.
+        //
+        // parse_url() on some PHP builds (observed on PHP 8.3-alpine) returns IPv6 hosts
+        // with the RFC-3986 brackets intact, e.g. '[::1]' instead of '::1'.
+        // filter_var() rejects bracketed strings as invalid IPs, so we strip the brackets
+        // before the IP check to ensure no IPv6 literal can bypass the block.
+        $rawHost = $host;
+        if (str_starts_with($rawHost, '[') && str_ends_with($rawHost, ']')) {
+            $rawHost = substr($rawHost, 1, -1);
+        }
+        $ip = filter_var($rawHost, FILTER_VALIDATE_IP);
+        if ($ip !== false) {
+            if (! filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
+                throw new InvalidArgumentException('Callback target IP address is in a private or reserved range.');
+            }
+
+            // Explicitly block IPv6 loopback and unique-local ranges that FILTER_FLAG_NO_PRIV_RANGE
+            // may not cover in all PHP builds.
+            if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6)) {
+                $packed = inet_pton($ip);
+                if ($packed !== false) {
+                    $first = ord($packed[0]);
+                    // ::1 (loopback) — 128-bit 0…01
+                    // fc00::/7 (unique-local) — first byte 0xFC or 0xFD
+                    if ($ip === '::1' || ($first & 0xFE) === 0xFC) {
+                        throw new InvalidArgumentException('Callback target IP address is in a private or reserved range.');
+                    }
+                }
+            }
+        }
     }
 
     /** @param array<string, string> $headers
@@ -149,13 +187,26 @@ final readonly class CallbackDelivery
     {
         $signatureHeader = (string) ($response->callback_signature_header ?: 'X-MockDeck-Signature');
         foreach (array_keys($headers) as $name) {
-            if (strcasecmp($name, $signatureHeader) === 0 || strcasecmp($name, 'X-MockDeck-Signature') === 0) {
+            if (strcasecmp($name, $signatureHeader) === 0
+                || strcasecmp($name, 'X-MockDeck-Signature') === 0
+                || strcasecmp($name, 'X-MockDeck-Nonce') === 0
+                || strcasecmp($name, 'X-MockDeck-Timestamp') === 0) {
                 unset($headers[$name]);
             }
         }
 
         if ($response->callback_signing_enabled && $response->callback_signing_secret !== null && $response->callback_signing_secret !== '') {
-            $headers[$signatureHeader] = hash_hmac('sha256', $body, $response->callback_signing_secret);
+            $nonce = Str::uuid()->toString();
+            $timestamp = (string) time();
+
+            // Canonical signed string: timestamp + "\n" + nonce + "\n" + raw body bytes.
+            // Recipients must reconstruct this string in the same order and use
+            // hash_equals() to compare the HMAC-SHA256 hex digest.
+            $canonical = $timestamp."\n".$nonce."\n".$body;
+
+            $headers['X-MockDeck-Timestamp'] = $timestamp;
+            $headers['X-MockDeck-Nonce'] = $nonce;
+            $headers[$signatureHeader] = hash_hmac('sha256', $canonical, $response->callback_signing_secret);
         }
 
         return $headers;

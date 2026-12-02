@@ -144,7 +144,51 @@ Logging is non-fatal: stack exceptions are ignored and `MockRequestLogger` catch
 
 `callback_attempts.request_log_id` stores the string `X-Request-ID`, because request logs are rotating JSON files and do not have database primary keys. This is a soft correlation, not an FK: callbacks still retain their request ID if the log file rotates away. The API deliberately excludes resolved URLs, headers, and bodies (which may embed secret environment values); all three are encrypted at rest for resend. Signing secrets use an encrypted model cast and never leave via callback GET or portable export. Response revisions store only encrypted ciphertext; diff output redacts signing-secret changes. Restores copy ciphertext without encrypting it twice.
 
-The worker allows up to five attempts, a 30-second initial delay, up to 30 seconds between attempts, and up to 10 seconds per HTTP request. Its timeout is 240 seconds and the queue visibility timeout 300 seconds. Non-2xx results fail, 3xx redirects are not followed, and network failures are retried. Resend reads the originally resolved request and signs with the current secret, adding new attempt rows. Signing is HMAC-SHA256 of the raw resolved UTF-8 body bytes in lowercase hex; disabled signing removes that header. The URL guard checks only valid absolute HTTP(S) syntax: deliberately no SSRF restrictions, suitable for trusted local test endpoints, not for exposure to untrusted network users.
+The worker allows up to five attempts, a 30-second initial delay, up to 30 seconds between attempts, and up to 10 seconds per HTTP request. Its timeout is 240 seconds and the queue visibility timeout 300 seconds. Non-2xx results fail, 3xx redirects are not followed, and network failures are retried. Resend reads the originally resolved request and signs with the current secret, adding new attempt rows.
+
+**Callback signature scheme (when signing is enabled):**
+
+Each delivery generates a fresh UUID nonce and Unix timestamp. The canonical signed string is:
+
+```
+<Unix timestamp>\n<UUID nonce>\n<raw UTF-8 body bytes>
+```
+
+The signature is `HMAC-SHA256(canonical_string, signing_secret)` encoded as a lowercase hex digest. Three headers are added to every signed delivery:
+
+| Header | Value |
+|---|---|
+| `X-MockDeck-Timestamp` | Unix timestamp (seconds since epoch, as a decimal string) |
+| `X-MockDeck-Nonce` | UUID v4, lowercase |
+| `X-MockDeck-Signature` | Lowercase hex HMAC-SHA256 of the canonical string (or the configured signature header name) |
+
+**Recipient verification example (PHP):**
+
+```php
+$timestamp  = $_SERVER['HTTP_X_MOCKDECK_TIMESTAMP'] ?? '';
+$nonce      = $_SERVER['HTTP_X_MOCKDECK_NONCE'] ?? '';
+$signature  = $_SERVER['HTTP_X_MOCKDECK_SIGNATURE'] ?? '';
+$body       = file_get_contents('php://input');
+$secret     = 'your-signing-secret';
+
+// Reject stale deliveries (allow ±5 minutes clock skew).
+if (abs(time() - (int) $timestamp) > 300) {
+    http_response_code(400);
+    exit('Timestamp too old');
+}
+
+$canonical = $timestamp . "\n" . $nonce . "\n" . $body;
+$expected  = hash_hmac('sha256', $canonical, $secret);
+
+if (!hash_equals($expected, $signature)) {
+    http_response_code(401);
+    exit('Invalid signature');
+}
+```
+
+The nonce is single-use from MockDeck's side; recipients that need strict replay protection should additionally persist received nonces for the allowed time window and reject duplicates.
+
+The URL guard blocks private/reserved IP ranges (RFC-1918, loopback, link-local, and IPv6 unique-local). Resend re-signs with the current secret.
 
 ## Dashboard access
 
@@ -207,3 +251,26 @@ The dashboard and API use `ResponseTemplateEngine::preview(template, locale, see
 ### Run-scoped external imports
 
 `McpPostmanImport` orchestrates `PostmanMapper` and the shared `MappedImportService.previewDocument()` / `applyDocument()` boundaries. Preview stays in memory; the original dashboard cached-preview/confirmation flow uses the same analyzer and writer. An explicit `TestRun` scopes correlation and endpoint construction before INSERT, with responses inheriting endpoint ownership. Apply executes under the existing MCP run lock and `McpIdempotency` transaction; every changed run endpoint receives an existing run-scoped revision batch. Folder Collections retain their existing shared-metadata behavior. Neither path interprets Postman scripts or creates Environment variables.
+
+## Workbench presentation layer
+
+The shared dashboard shell composes a persistent topbar, navigation rail, route-specific context sidebar and status bar. `EndpointIndex` supports a locked explorer presentation with its own 15-item paginator and current endpoint identity; it reuses the normal scoped endpoint query and does not render raw requests or resolve clipboard credentials. No matching/mutation service, schema or route contract changes are introduced by this presentation mode. `public/js/workbench.js` stores only sidebar and shortcut preferences. The existing draft, save-attempt, clipboard and server redaction controllers remain authoritative. See [UI upgrade](UI_UPGRADE.md) for migration boundaries and evidence.
+
+
+## Endpoint workspace presentation
+
+Editor / Callback / Settings is a presentation mapping over EndpointForm's existing URL-backed activeTab; legacy request/matching/response sections remain accepted. One mounted ResponseManager retains every response/callback draft. Request and response forms are siblings; Settings stays inside the endpoint form. The response picker delegates to edit/createNew and does not create records. Existing save attempt IDs, events, per-scope results, transactions and validation services are unchanged; metadata errors now reveal Settings.
+
+CopiesMockCurl is the shared Livewire explicit-copy action used by EndpointIndex and EndpointForm. It reuses CurlParser, MockCurlEnvironmentResolver and MockCurlBuilder with the same saved-record lookup/error handling. This is action-time resolution, not render-time environment-secret expansion. No matching, revision, import, native1.5 or run-isolation service changed.
+
+
+The response authoring presentation groups the existing Static/Template, schema Builder/JSON, locale/seed and synthetic preview controls inside `.response-body-workspace`. Its adaptive rows and bounded sample surface are scoped to the response form. `ResponseManager` continues to delegate conversion, validation, catalog access and preview to the existing template services; no alternate renderer or browser Faker implementation was added. Callback, selection, fault and save boundaries remain unchanged.
+
+
+Selection presentation reuses the existing response-pool draft and save boundary. Native anchor links move within the same mounted manager; direct row reorder/Rule controls invoke the same mutation actions. Saved-weight percentage text is derived only for display using the existing selector's effective weights and does not choose a response. Sequence runtime remains scoped to the active Environment; preview is read-only and Reset retains match counts. Fault disclosure summaries describe form drafts; the shared fault validator and post-selection application order remain unchanged.
+
+### Supporting workbench presentation
+
+Request and callback Logs share `activity-workspace` / `activity-inspector` presentation and `public/js/activity-inspector.js` for explicit inspect/back focus. Request selection reuses `LogViewer::$expandedKey`; callback selection uses `CallbackLog::$selectedAttemptId` resolved only from the existing filtered rows. Inspection does not mutate deliveries, counters or revisions. Detail partials retain existing event fields and redactors. No additional evidence is retained.
+
+Callback, Environments, transfer and History reuse existing components and services. The endpoint History dialog stays within its Livewire owner to allow nested comparison morphs; native dialog top-layer behavior provides overlay positioning. No matching, canonicalization, native format 1.5, ordinary/run isolation or mutation transaction contract changes in this presentation pass.

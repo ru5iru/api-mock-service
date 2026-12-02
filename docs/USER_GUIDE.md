@@ -27,7 +27,15 @@ MOCK_DASHBOARD_PASSWORD=a-unique-dashboard-password
 
 Login attempts are rate-limited. Use the user menu to sign out. Setting `MOCK_DASHBOARD_AUTH_ENABLED=false` is intended only for a trusted local environment.
 
+> **Security note:** The dashboard password is a pre-shared plaintext env string, not a bcrypt or argon2 hash. The comparison uses `hash_equals()` to prevent timing-based enumeration. Because the password lives in `.env`, its security depends entirely on protecting that file. Use a strong, unique `MOCK_DASHBOARD_PASSWORD` value and ensure `.env` is not readable by other system users or committed to version control.
+
 ## 2. Dashboard navigation and preferences
+
+The workbench uses a persistent top bar, a left navigation rail and a contextual sidebar. The rail opens Endpoints, Logs, Import / export, Environments and Documentation. Use **Toggle workspace sidebar** to recover editing space; its desktop collapsed state is remembered. At narrower widths it opens a temporary sidebar; Escape closes it and returns focus to the toggle. Mobile uses the labelled Menu for global destinations.
+
+When creating or editing an endpoint, the sidebar offers a separate search and flat Collection filter with 15 endpoints per page. It never lists run-owned mocks or shows request credentials. The main registry retains its own filters, pagination and bulk actions. Endpoint editing uses Editor, Callback and Settings. Editor keeps Request/Matching controls on the left and Responses on the right; narrower layouts stack these panes.
+
+Open shortcut help with **?** or **Shortcuts** in the footer and uncheck **Enable N, / and ? shortcuts outside text fields** to disable single-character shortcuts. This preference persists; Ctrl/⌘+Enter remains available. Theme, log density, sidebar visibility and shortcut preference are presentation settings; endpoint values and secrets are not stored by the new workbench preference script.
 
 The dashboard contains:
 
@@ -52,7 +60,7 @@ Keyboard shortcuts are ignored while typing in a form control:
 1. Select **New endpoint**.
 2. Replace the example with one complete absolute HTTP or HTTPS cURL command.
 3. Review the parsed method, URL, query, headers, cookies, and body. MockDeck parses text and never executes the pasted command.
-4. Click the page title to set an optional name; Enter or blur accepts, Escape cancels, and clearing it restores the derived method/path. Set enabled state and integer priority in **Request**.
+4. Click the page title to set an optional name; Enter or blur accepts, Escape cancels, and clearing it restores the derived method/path. Set enabled state and integer priority in **Settings**.
 5. Open **Matching** and choose a matching policy:
    - include meaningful headers;
    - ignore `Cookie`;
@@ -62,9 +70,9 @@ Keyboard shortcuts are ignored while typing in a form control:
 6. Review the canonical request, signature variant, and SHA-256 hash.
 7. Save the endpoint and configure at least one response.
 
-An endpoint with zero saved responses shows a **No response** badge and an **Add response** link in the registry. The link opens the Response tab, where the persistent note explains the diagnostic 500 until a response is saved. The note and tab cue clear immediately after saving a response, including for imported Postman requests with no saved examples. No placeholder response is created.
+An endpoint with zero saved responses shows a **No response** badge and an **Add response** link in the registry. The link opens the Responses pane in Editor, where the persistent note explains the diagnostic 500 until a response is saved. The note and pane cue clear immediately after saving a response, including for imported Postman requests with no saved examples. No placeholder response is created.
 
-Request, Matching, Response, and Callback are separate tabs. Switching keeps unsaved edits in the current editor session and does not scroll the document. Request and Matching share the Signature sidebar; Response and Callback retain a compact method/path strip. The tabs stick below the main navigation, and the save bar stays at the viewport bottom with the scrolling panel ending above it. **Save changes** saves request settings and response/selection/callback drafts, including drafts held for another response. **Cancel edit** discards the selected response draft; navigating away asks before discarding unsaved work. The header's **History** button opens endpoint versions from every tab.
+Editor, Callback and Settings are the primary tasks. In Editor, Request and Matching are subtabs in the left pane, with the full Signature preview below them; the right pane contains Responses. At desktop widths above 1100px each pane scrolls independently; at narrower widths they stack in one scrolling workspace. Callback and Settings each use the full workspace. The top tabs and global save bar remain outside pane scrolling and clear the shell statusbar. Switching keeps unsaved edits in the same mounted components. Existing ?tab=request, matching and response links open their corresponding Editor area; ?tab=callback stays Callback; ?tab=settings opens Settings and ?tab=editor opens Editor. **Save changes** saves request settings and response/selection/callback drafts, including drafts held for another response. **Cancel edit** discards the selected response draft; navigating away asks before discarding unsaved work. The header's **History** button opens endpoint versions from every tab.
 
 In-app navigation away from a dirty editor opens the shared **Discard unsaved changes?** confirmation. Reload and tab close use the browser's own leave prompt; its wording is browser-controlled and the browser may not show it. Unsaved edits are held in memory only: there is no autosave or draft recovery. Accepting a leave prompt discards unsaved edits; saved changes remain.
 
@@ -75,6 +83,13 @@ Authentication is ignored by default for newly created endpoints. Transport meta
 Absolute URLs are required during configuration, but scheme, host, and port are not part of the signature. An endpoint created from `https://api.example.test/v1/items` is invoked through the MockDeck host at `/v1/items`.
 
 URL-embedded credentials, relative URLs, non-HTTP schemes, file-backed cURL bodies, and unsupported unsafe input are rejected.
+
+
+Use **Response to edit** to select a saved response, or **New response** to restore/start the new-response draft. Each response keeps its own draft. **Cancel edit** still discards only the current draft. The editable form appears before the full response-selection/configured-pool list; Weighted, Sequence, Rule-based, rule conditions, reordering, History and Delete remain available below it. No response is created by choosing a row or starting a draft.
+
+**Settings** contains enabled state, priority, collection, tag assignment/creation and every Environment availability override. These remain part of the existing endpoint Save changes operation. The inline title retains its independent Enter/blur rename behavior. Validation of these metadata fields opens Settings; request and matching errors open the appropriate Editor subtab.
+
+For a saved endpoint, **Copy mock curl** and **Logs** stay beside the primary tabs. Copy uses the saved request and active Environment at click time, excludes unsaved request changes, and shares the registry's existing clipboard/error handling. The source URL and canonical draft are labelled separately. A valid copied invocation is not proof that a response exists; until one is saved, the diagnostic 500 remains.
 
 ## 4. Understand request matching
 
@@ -108,7 +123,7 @@ Request-log match labels mean:
 
 ## 5. Manage the endpoint registry
 
-The endpoint toolbar can search name, method, path, or raw cURL. Filter by HTTP method and enabled state, then sort by recent update, name, or priority.
+The endpoint workspace has a search field followed by labelled Method, State, Sort and Collection filters and the Tags menu. Search name, method, path, or raw cURL; sort by recent update, name, or priority. The result count above the rows shows the filtered total relative to all ordinary endpoints. Each page contains up to 15 endpoints. Clear filters restores the full registry and the default sort.
 
 Each endpoint row supports:
 
@@ -118,7 +133,9 @@ Each endpoint row supports:
 - duplicate as a disabled endpoint;
 - delete the endpoint and all of its responses.
 
-Select one page or individual rows to expose bulk actions for **Enable**, **Disable**, **Export**, and **Delete**. Bulk delete requires confirmation. Pagination and selection are independent; verify the selection count before a destructive action.
+Use **Select page** or individual row checkboxes to expose the bulk action strip. The page checkbox shows a mixed state when only some visible rows are selected. Selection is retained across pages and filters; the strip states both the total selected and how many are on this page. **Clear selection** clears the whole selection, including hidden pages. Bulk **Enable**, **Disable**, **Move to collection**, **Add tags** and **Delete** clear selection after success; **Export** keeps it. Export uses the existing redacted native 1.5 format. Bulk delete requires the shared confirmation dialog. Review the full selected count before applying an action.
+
+An empty database offers **New endpoint** and **Import configuration**. An empty selected collection or unfiled group explains that scope; other zero-result filters offer **Clear filters**. Filter and page requests show the existing loading skeleton. Below pagination, **Recent requests** is a secondary disclosure, open initially; collapse it to focus on endpoints or open the full request log from inside it. The disclosure uses existing log polling and Pause/Resume behavior and does not store a new preference.
 
 ### Collections and tags
 
@@ -166,6 +183,10 @@ Static text is returned exactly as stored. `$`, `{{`, and JSON-looking content h
 Template mode parses JSON and renders it for every request. Successful templated responses default to `Content-Type: application/json` when that header is not configured. Preview and live serving share the same compiler and renderer.
 
 ## 8. Build a response template
+
+In **Editor → Responses**, the Body mode control sits above the body canvas. Static text is sent as-is; switching to Template and back preserves its separate draft. Template keeps **Builder / JSON**, **Example**, Locale and Seed together. The compact Builder puts field identity/type first, configuration below, and nullable/reorder/delete controls last; nested objects and arrays retain the same controls. Use the drag handle or focus Move field up/down and press Enter. Narrow or deeply nested rows stack instead of widening the pane.
+
+The **Preview — Sample data** surface is a generated sample. Its existing synthetic-context notice explains that request-context values are not captured traffic. **Regenerate** uses the current locale and seed: Fixed needs a value, Random generates fresh values and Request signature is deterministic for the supplied preview context. Rendering sample appears while it is pending. Byte count, render time, structured errors/warnings and quick fixes remain available. Previewing and switching views do not save a response or advance call/sequence state. A structure that Builder cannot represent keeps its JSON source and disables Builder.
 
 Choose **Body → Template**. Set:
 
@@ -413,7 +434,7 @@ Revision summaries are intentionally short (for example, `renamed`, `priority 0�
 
 ## 16. Asynchronous callbacks
 
-Each saved response can send an independent HTTP request after its normal mock response has already been sent. Open the endpoint's **Callback** tab and select a response's **Enable callback** or **Edit callback** action. Enter an absolute HTTP(S) URL and select POST, PUT, PATCH, or DELETE. Add a JSON object of request headers and a JSON response template for the callback body. **Save callback** applies these settings without saving unrelated response edits. The main response's status, body, and latency do not depend on callback delivery. Add a response in the **Response** tab first if the list is empty.
+Each saved response can send an independent HTTP request after its normal mock response has already been sent. Open the endpoint's **Callback** tab and select a response's **Enable callback** or **Edit callback** action. Enter an absolute HTTP(S) URL and select POST, PUT, PATCH, or DELETE. Add a JSON object of request headers and a JSON response template for the callback body. **Save callback** applies these settings without saving unrelated response edits. The main response's status, body, and latency do not depend on callback delivery. Add a response in the **Responses** pane in Editor first if the list is empty.
 
 The callback runs in a dedicated background worker (`docker compose ps callback-worker`); stopped workers leave new jobs queued. Choose a fixed minimum delay, or set a larger maximum for a random range (up to 30 seconds). **Max attempts** includes the first delivery (1–5 total); non-2xx HTTP responses and network errors retry until the first success or this limit, waiting the configured backoff between attempts. Each attempt has a hard 100–10,000 ms timeout. Redirects do not count as success and are not followed automatically.
 
@@ -427,11 +448,34 @@ For example, set URL to `https://{{env.WEBHOOK_HOST}}/events`, header `X-Request
 {"requestId":"$request.id","method":"$request.method","name":"$person.firstName"}
 ```
 
-To sign requests, enable **Sign requests**, set a secret (write-only after saving), and choose the header name (default `X-MockDeck-Signature`). MockDeck calculates a lowercase hexadecimal **HMAC-SHA256 of the exact raw resolved body bytes**, with your signing secret as the HMAC key, and sends the digest as that header's value. A receiver can verify with PHP `hash_equals(hash_hmac('sha256', $rawBody, $secret), $header)`. Do not re-encode parsed JSON before checking the signature. Disabling signing removes the signature header entirely, including a similarly named user-configured header; it does not send an empty signature.
+To sign requests, enable **Sign requests**, set a secret (write-only after saving), and choose the header name (default `X-MockDeck-Signature`). Each signed delivery includes a UUID nonce and Unix timestamp to prevent replay attacks. MockDeck adds three headers:
+
+| Header | Value |
+|---|---|
+| `X-MockDeck-Timestamp` | Unix timestamp (seconds since epoch) |
+| `X-MockDeck-Nonce` | UUID v4 |
+| `X-MockDeck-Signature` | HMAC-SHA256 hex digest (or your configured header name) |
+
+The signature covers the canonical string `<timestamp>\n<nonce>\n<raw UTF-8 body bytes>`. To verify in PHP:
+
+```php
+$ts   = $_SERVER['HTTP_X_MOCKDECK_TIMESTAMP'] ?? '';
+$nonc = $_SERVER['HTTP_X_MOCKDECK_NONCE'] ?? '';
+$sig  = $_SERVER['HTTP_X_MOCKDECK_SIGNATURE'] ?? '';
+$body = file_get_contents('php://input');
+
+// Reject deliveries older than 5 minutes.
+if (abs(time() - (int) $ts) > 300) { /* reject */ }
+
+$expected = hash_hmac('sha256', "$ts\n$nonc\n$body", $secret);
+if (!hash_equals($expected, $sig)) { /* reject */ }
+```
+
+Do not re-encode parsed JSON before computing the HMAC — use the raw request body bytes. Disabling signing removes all three headers entirely; it does not send an empty value.
 
 Save callback changes before selecting **Test saved callback**. The action is blocked while callback settings are unsaved and shows the redacted saved target; it never silently saves a draft. This uses a synthetic request even when no matching request has ever been received. The inline result updates from Queued/Pending to status, HTTP code, and duration. Open **Callback log** to filter attempts by method, status, time, request ID, or target. A callback log row links to its triggering request; the request detail links back to callback attempts. **Resend** creates a new attempt using the stored resolved target, method, headers and body, signing with the current settings rather than re-resolving Environment values. It never mutates the original row or replays the primary response.
 
-Attempt payloads, URLs, and job context may contain environment secrets: MockDeck encrypts stored resolved fields, omits them from callback-log API reads and portable exports, and protects callback endpoints with dashboard access. Keep `APP_KEY` private. The callback target is intentionally allowed to reach any well-formed HTTP(S) URL, including local network targets: MockDeck is a localhost-oriented test tool, **not** an SSRF-hardened publicly exposed proxy.
+Attempt payloads, URLs, and job context may contain environment secrets: MockDeck encrypts stored resolved fields, omits them from callback-log API reads and portable exports, and protects callback endpoints with dashboard access. Keep `APP_KEY` private. MockDeck validates callback URLs against private/reserved IP ranges (RFC-1918, loopback 127.x, link-local 169.254.x, IPv6 ::1 and fc00::/7) to prevent server-side request forgery when a bare IP literal is used as the target. Hostname targets are not SSRF-hardened at the application layer — apply egress firewall rules at the network layer (Docker network policy or cloud security group) to prevent hostname-based SSRF.
 
 ## 17. Protected APIs
 
@@ -527,6 +571,8 @@ Choose Sequence, drag response handles or use their Earlier/Later keyboard butto
 
 Runtime state is independent per endpoint and environment. The readout shows the next call position for the active environment. Reset sequence confirms that environment and resets its position only; lifetime match count and other environments are retained. Saving/reordering configuration also retains runtime position, so explicitly reset when restarting a test scenario. Adding responses appends sequence positions; deletion closes the gap.
 
+Use **Selection & pool** at the top of Responses to jump directly to selection settings without losing body drafts. **Response editor** jumps back. Saved-weight percentages are rounded and describe only saved weights; an unsaved weight change is not reflected until the response is saved. Reorder buttons are always on Sequence/Rule rows alongside Edit and More; drag remains available. Rule mode puts Default / fallback and Conditions directly on each row, without first opening metadata Details. Details still contains saved body/metadata and History.
+
 ### Rule-based
 
 The request must first match this endpoint by method, path/query, retained headers and body; rules then choose among its responses. A rule cannot make a different request match. To vary a header or query value, exclude it in Matching first, then choose the response with a rule.
@@ -555,7 +601,7 @@ An untouched Add response form does not create another response. **Add response*
 
 ### Finding callback configuration
 
-Open an existing endpoint's **Callback** tab, then choose **Enable callback** or **Edit callback** on its compact response row. The selected response opens Delivery settings; expand **Retry policy** and **Signing** for secondary settings. Save with **Save callback** or the global **Save changes**. The Response tab contains status, weight, delay, headers, body, and the collapsed Fault injection settings. Add a saved response first if the callback list is empty. The response row's overflow menu also offers a shortcut to its callback settings.
+Open an existing endpoint's **Callback** tab, then choose **Enable callback** or **Edit callback** on its compact response row. The selected response opens Delivery settings; expand **Retry policy** and **Signing** for secondary settings. Save with **Save callback** or the global **Save changes**. The Responses pane in Editor contains status, weight, delay, headers, body, and the collapsed Fault injection settings. Add a saved response first if the callback list is empty. The response row's overflow menu also offers a shortcut to its callback settings.
 
 
 ## 22. Field exclusions and path parameters
@@ -625,3 +671,13 @@ Environment edits remain in the current page's drafts when you switch between En
 Response and Callback lists show response IDs, saved-example labels and short body summaries. Selection saved/unsaved status reflects actual changes. Callback attempt details show the recorded destination, sanitized failure and retry/resend lineage, even after callback settings change. Response/request scope chips can be removed independently.
 
 Documentation has search and a section picker that remain available while reading. Import update previews show Before/After changes and response-pool consequences; the download offered before importing follows the export scope and redaction settings above it.
+
+## Using the upgraded workbench
+
+Use the rail to move between Endpoints, Logs, Import/export, Environments and Documentation. Endpoint **Editor** contains Request and Matching, alongside Responses. **Callback** selects a response and edits only its callback; **Settings** contains endpoint organization, priority and Environment availability. Existing deep links continue to work.
+
+In Logs, select a request row or an Attempt button to inspect recorded evidence. Wide screens retain the list beside the inspector. Narrow screens show the inspector alone; **Back to list** restores the selected row. Opening details pauses refresh; manually pausing remains a separate choice. The displayed filters and retention limits still apply. Copy is not a replay; Resend explicitly queues a captured callback delivery.
+
+In Environments, **Selected for editing** is not **Active**. Only the header Environment switcher changes the instance-wide active Environment for ordinary traffic; runs retain their own binding. Save each variable independently. Leave a secret value blank to retain it. On narrow screens each variable stacks vertically with visible field labels.
+
+Import/export keeps its existing workflow: select source/options, **Preview import**, review actions and warnings, acknowledge required consequences, then confirm. Export, Import and Review plan links navigate those sections. History comparisons and existing restore safeguards remain available; run history is read-only. Nothing in the redesign adds autosave or browser draft storage.

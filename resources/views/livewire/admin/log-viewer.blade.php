@@ -24,7 +24,6 @@
         </div>
     @endunless
 
-    <div class="card log-card">
         @if ($full)
             <div class="log-statusbar">
                 <div class="live-state {{ ($paused || $expandedKey !== null) ? 'paused' : 'live' }}">
@@ -32,13 +31,16 @@
                     <strong>{{ $paused ? 'Paused' : ($expandedKey !== null ? 'Detail open' : 'Live') }}</strong>
                     <span>Updated <time datetime="{{ $lastUpdatedAt }}" data-relative-time>just now</time></span>
                 </div>
-                <div class="log-live-actions">
+                <div class="log-live-actions"><span class="log-match-help">Match <x-help-tip title="Match types" label="Hash is an exact signature match. Fallback is a normalized recovery match. None means no endpoint matched." /></span>
                     <button class="button button-tertiary button-small" type="button" wire:click="togglePaused">
                         {{ $paused ? 'Resume refresh' : 'Pause refresh' }}
                     </button>
                 </div>
             </div>
         @endif
+
+    <div class="card log-card">
+
 
     @if ($full)
         <div class="log-filter-panel" aria-label="Request log filters">
@@ -121,6 +123,7 @@
                     <input type="checkbox" wire:model.live="groupRepeats">
                     <span>Group repeats</span>
                 </label>
+
                 <div class="segmented-control clock-toggle" role="group" aria-label="Timestamp display">
                     <button type="button" wire:click="$set('clock', 'local')" aria-pressed="{{ $clock === 'local' ? 'true' : 'false' }}">Local</button>
                     <button type="button" wire:click="$set('clock', 'utc')" aria-pressed="{{ $clock === 'utc' ? 'true' : 'false' }}">UTC</button>
@@ -141,15 +144,14 @@
         Updating request log…
     </div>
 
-    <div class="table-scroll log-table-scroll" wire:loading.class="is-loading" wire:target="search,method,match,status,endpoint,timeRange,limit,unmatchedOnly,groupRepeats,clearFilters">
+    <div class="activity-workspace {{ $expandedKey !== null ? 'has-inspector' : '' }}" data-activity-workspace>
+    <div class="activity-list table-scroll log-table-scroll" wire:loading.class="is-loading" wire:target="search,method,match,status,endpoint,timeRange,limit,unmatchedOnly,groupRepeats,clearFilters">
         <table class="log-table">
             <thead>
                 <tr>
                     <th scope="col">Time</th>
-                    <th scope="col">Request</th>
-                    <th scope="col">Match <x-help-tip title="Match types" label="Hash is an exact signature match. Fallback is a normalized recovery match. None means no endpoint matched." /></th>
-                    <th scope="col">Endpoint</th>
-                    <th scope="col">Environment</th>
+                    <th scope="col">Request / endpoint</th>
+                    <th scope="col">Match @unless($full)<x-help-tip title="Match types" label="Hash is an exact signature match. Fallback is a normalized recovery match. None means no endpoint matched." />@endunless</th>
                     <th scope="col">Status</th>
                     <th scope="col" class="numeric">Duration</th>
                 </tr>
@@ -167,13 +169,13 @@
                         $expanded = $expandedKey === $event['_key'];
                     @endphp
                     @if ($dayKey !== $previousDay)
-                        <tr class="day-separator"><th colspan="7" scope="rowgroup">{{ $dayLabel }}</th></tr>
+                        <tr class="day-separator"><th colspan="5" scope="rowgroup">{{ $dayLabel }}</th></tr>
                         @php
                             $previousDay = $dayKey;
                         @endphp
                     @endif
                     <tr
-                        class="log-row {{ $expanded ? 'expanded' : '' }}"
+                        data-activity-trigger="{{ $event['_key'] }}" class="log-row {{ $expanded ? 'expanded' : '' }}"
                         tabindex="0"
                         wire:key="log-{{ $event['_key'] }}"
                         wire:click="toggleExpanded('{{ $event['_key'] }}')"
@@ -198,6 +200,16 @@
                                 @endif
                                 <button class="copy-row-control" type="button" data-copy-curl="{{ $event['_reconstructed_curl'] }}" data-stop-row-navigation x-on:click.stop x-on:keydown.enter.stop aria-label="Copy request curl">Copy</button>
                             </div>
+                            <div class="log-request-meta">
+                            @if ($event['_endpoint_exists'])
+                                <a class="table-link" title="{{ $event['_endpoint_name'] }}" href="{{ route('dashboard.endpoints.edit', $event['endpoint_id']) }}" wire:navigate x-on:click.stop>{{ $event['_endpoint_name'] }}</a>
+                            @elseif (isset($event['endpoint_id']))
+                                <span class="deleted-endpoint" title="This endpoint has been deleted.">#{{ $event['endpoint_id'] }} (deleted)</span>
+                            @else
+                                <span class="muted">—</span>
+                            @endif
+                            <x-badge title="{{ $event['environment'] ?? '—' }}">{{ $event['environment'] ?? '—' }}</x-badge>
+                            </div>
                         </td>
                         <td>
                             <x-badge :variant="$tier === 'hash' ? 'success' : ($tier === 'fallback' ? 'warning' : 'danger')">
@@ -205,16 +217,6 @@
                                 {{ $tier === 'hash' ? 'Hash' : ($tier === 'fallback' ? 'Fallback' : 'None') }}
                             </x-badge>
                         </td>
-                        <td>
-                            @if ($event['_endpoint_exists'])
-                                <a class="table-link" href="{{ route('dashboard.endpoints.edit', $event['endpoint_id']) }}" wire:navigate x-on:click.stop>{{ $event['_endpoint_name'] }}</a>
-                            @elseif (isset($event['endpoint_id']))
-                                <span class="deleted-endpoint" title="This endpoint has been deleted.">#{{ $event['endpoint_id'] }} (deleted)</span>
-                            @else
-                                <span class="muted">—</span>
-                            @endif
-                        </td>
-                        <td><x-badge>{{ $event['environment'] ?? '—' }}</x-badge></td>
                         <td>
                             <span class="status-result {{ $event['_mocked_server_response'] ? 'mocked' : 'status-result-'.intdiv((int) ($event['status_code'] ?? 0), 100).'xx' }}">
                                 <span aria-hidden="true">{{ $event['_mocked_server_response'] ? '●' : ((int) ($event['status_code'] ?? 0) >= 400 ? '!' : '✓') }}</span>
@@ -229,72 +231,9 @@
                         </td>
                         <td class="numeric nowrap">{{ number_format((float) ($event['duration_ms'] ?? 0), 2) }} ms</td>
                     </tr>
-                    @if ($expanded)
-                        <tr class="log-detail-row" wire:key="detail-{{ $event['_key'] }}">
-                            <td colspan="7">
-                                <div class="log-detail-grid">
-                                    <section>
-                                        <h3>{{ $event['method'] ?? '—' }} {{ $event['_path'] }}</h3>
-                                        <h4>Recorded request event</h4>
-                                        <p class="field-help">Method, URL, match, status, response ID and Environment are recorded at request time.</p>
-                                        <dl class="detail-list">
-                                            <div><dt>Request ID</dt><dd><code>{{ $event['request_id'] ?? 'Unavailable' }}</code></dd></div>
-                                            <div><dt>Host</dt><dd>{{ $event['_host'] ?: 'Unavailable' }}</dd></div>
-                                            <div><dt>Signature version</dt><dd>{{ $event['matched_variant'] ?? 'No match' }}</dd></div>
-                                            <div><dt>Response</dt><dd>{{ isset($event['response_id']) ? '#'.$event['response_id'] : 'None selected' }}</dd></div>
-                                            @if (isset($event['selection_mode']))<div><dt>Selection mode</dt><dd>{{ $event['selection_mode'] }}</dd></div>@endif
-                                            @if (isset($event['fault_applied']))<div><dt>Injected fault</dt><dd>{{ $event['fault_applied'] }} · {{ $event['fault_delay_ms'] ?? 0 }} ms extra delay</dd></div>@endif
-                                            @if (isset($event['selection_reason']))<div><dt>Selection reason</dt><dd>{{ $event['selection_reason'] }}</dd></div>@endif
-                                            @if (($event['context_warning'] ?? null) === 'request_body_context_omitted')<div><dt>Template context</dt><dd>Body and JSON values omitted: {{ number_format($event['body_bytes'] ?? 0) }} bytes exceeds the {{ number_format($event['context_limit_bytes'] ?? 65536) }} byte limit. Other tokens were rendered normally.</dd></div>@endif
-                                            @if (isset($event['response_id']) && isset($event['request_id']))
-                                                <div><dt>Callbacks</dt><dd><a class="table-link" href="{{ route('dashboard.logs.index', ['type' => 'callbacks', 'request_log_id' => $event['request_id']]) }}" wire:navigate x-on:click.stop>View callback attempts</a></dd></div>
-                                            @endif
-                                            <div><dt>Environment</dt><dd>{{ $event['environment'] ?? '—' }}</dd></div>
-                                            <div><dt>Delay</dt><dd>{{ $event['delay_ms'] ?? 0 }} ms</dd></div>
-                                            @if (($event['_repeat_count'] ?? 1) > 1)
-                                                <div><dt>Grouped</dt><dd>{{ $event['_repeat_count'] }} consecutive identical requests</dd></div>
-                                            @endif
-                                        </dl>
-                                        <p class="field-help">The reconstructed cURL contains method and URL only; add headers and body before using it.</p>
-                                    </section>
-                                    <section>
-                                        <h3>Current configuration references</h3>
-                                        <p class="field-help">Endpoint names and nearest configured candidates use current configuration.</p>
-                                        @if (in_array($tier, ['none', 'fallback'], true))
-                                            {{-- TODO: Add masked headers, body, computed hash, and candidate diffs when the log event contract exposes them. --}}
-                                            <h4>{{ $tier === 'none' ? 'No endpoint accepted this signature' : 'A normalized fallback was used' }}</h4>
-                                            <p>Method and path/query are compared below. Request headers, body, and the computed hash are not present in the current log event, so deeper field-level differences cannot be reconstructed.</p>
-                                            @if ($event['_nearest'] !== [])
-                                                <div class="nearest-matches">
-                                                    <strong>Nearest current configured candidates</strong>
-                                                    @foreach ($event['_nearest'] as $candidate)
-                                                        <a href="{{ route('dashboard.endpoints.edit', $candidate['id']) }}" wire:navigate>
-                                                            <span>{{ $candidate['name'] }}</span>
-                                                            <small>
-                                                                {{ $candidate['method_matches'] ? 'Method matches' : 'Method differs: '.$candidate['method'] }} ·
-                                                                {{ $candidate['target_matches'] ? 'Path/query matches' : 'Path/query differs: '.$candidate['target'] }}
-                                                            </small>
-                                                        </a>
-                                                    @endforeach
-                                                </div>
-                                            @endif
-                                            @if ($tier === 'none' && ($event['_nearest'][0]['method_matches'] ?? false) && ($event['_nearest'][0]['path_matches'] ?? false))
-                                                <p class="info-note" role="note" data-cookie-matching-hint>If this request came from a browser, check whether it carries cookies that this endpoint's signature does not expect (Matching → Ignore cookies).</p>
-                                            @endif
-                                            <a class="button button-primary button-small" href="{{ route('dashboard.endpoints.create', ['curl' => $event['_reconstructed_curl']]) }}" wire:navigate>Create mock from this request</a>
-                                        @else
-                                            <h4>{{ $event['_endpoint_name'] ?? 'Matched endpoint' }}</h4>
-                                            <p>The recorded event reports a hash match. Open the current endpoint to inspect its canonical signature and response pool.</p>
-                                            <a class="button button-secondary button-small" href="{{ route('dashboard.endpoints.edit', $event['endpoint_id']) }}" wire:navigate>Open endpoint</a>
-                                        @endif
-                                    </section>
-                                </div>
-                            </td>
-                        </tr>
-                    @endif
                 @empty
                     <tr>
-                        <td colspan="7" class="empty-table">
+                        <td colspan="5" class="empty-table">
                             @if ($hasAnyEvents)
                                 <strong>No requests match the current filters.</strong>
                                 <span>Clear the filters to return to all available events.</span>
@@ -309,6 +248,18 @@
                 @endforelse
             </tbody>
         </table>
+    </div>
+    @if ($expandedKey !== null)
+        <section class="activity-inspector" data-activity-inspector tabindex="-1" aria-label="Request inspector">
+            <div class="activity-inspector-heading"><h2>Request details</h2><button class="icon-button" type="button" wire:click="toggleExpanded('{{ $expandedKey }}')" data-activity-back><span class="sr-only">Back to list</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6" /></svg></button></div>
+            @php($selectedEvent = collect($events)->firstWhere('_key', $expandedKey))
+            @if ($selectedEvent)
+                @include('livewire.admin.partials.request-inspector', ['event' => $selectedEvent, 'tier' => $selectedEvent['match_tier'] ?? 'none'])
+            @else
+                <p class="info-note">This request is no longer in the filtered window. Return to the list or change the filters.</p>
+            @endif
+        </section>
+    @endif
     </div>
 </div>
 </div>

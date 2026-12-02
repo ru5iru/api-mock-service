@@ -1,3 +1,4 @@
+import { openEditorSection } from './editor-navigation.mjs';
 // Dedicated database only: verify global response saves through the true-tab editor.
 // MOCKDECK_BROWSER_FIXTURE=1 MOCKDECK_BASE_URL=http://localhost:18473 node tests/Browser/response-save-smoke.mjs
 import assert from 'node:assert/strict';
@@ -12,7 +13,7 @@ const base = process.env.MOCKDECK_BASE_URL;
 if (!base || process.env.MOCKDECK_BROWSER_FIXTURE !== '1') throw new Error('Set MOCKDECK_BASE_URL and MOCKDECK_BROWSER_FIXTURE=1, using a dedicated test database.');
 const shots = resolve(process.env.MOCKDECK_SCREENSHOT_DIR ?? 'tests/Browser/screenshots');
 await mkdir(shots, { recursive: true });
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({ headless: true, ...(process.env.MOCKDECK_CHROMIUM_PATH ? { executablePath: process.env.MOCKDECK_CHROMIUM_PATH } : {}) });
 const failures = [];
 async function poll(check, message) {
     const deadline = Date.now() + 10000;
@@ -29,7 +30,7 @@ try {
         await page.goto(`${base}/dashboard/endpoints/${fixture.endpoint}/edit`);
         await page.evaluate(value => localStorage.setItem('mockdeck-theme', value), theme);
         await page.reload();
-        await page.getByRole('tab', { name: /^Response/ }).click();
+        await openEditorSection(page, 'Response');
         const settings = page.locator('.selection-settings');
         const rows = page.locator('.selection-response-card');
         const row = id => page.locator(`[wire\\:key="response-${id}"]`);
@@ -47,7 +48,7 @@ try {
         };
         await globalSave();
         await page.reload();
-        await page.getByRole('tab', { name: /^Response/ }).click();
+        await openEditorSection(page, 'Response');
         assert.equal(await rows.count(), 2, 'Global save created an unwanted response');
         await commit(() => row(fixture.first).getByRole('button', { name: 'Edit', exact: true }).click());
         await poll(async () => (await page.locator('.response-form h3').innerText()).includes(`#${fixture.first}`), 'Saved response edit did not finish');
