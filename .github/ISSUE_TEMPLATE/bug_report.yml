@@ -1,0 +1,94 @@
+name: Bug report
+description: Something is not working as documented or expected.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Before filing, check that this is not a security vulnerability.
+        Security issues (auth bypass, SSRF, injection, credential leakage) must be reported
+        **privately** via [GitHub Security Advisories](https://github.com/ru5iru/api-mock-service/security/advisories/new) — not as a public issue.
+
+  - type: input
+    id: version
+    attributes:
+      label: MockDeck version
+      description: Output of `git rev-parse HEAD` in your checkout, or the Docker image tag.
+      placeholder: "e.g. a3f9c12"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: deploy_mode
+    attributes:
+      label: Deploy mode
+      options:
+        - HTTP only (default docker-compose.yml)
+        - HTTP + HTTPS (docker-compose.https.yml)
+        - Direct PHP (artisan serve, no Docker)
+        - Other / unknown
+    validations:
+      required: true
+
+  - type: textarea
+    id: stack
+    attributes:
+      label: Stack details
+      description: OS, Docker version, any relevant `.env` overrides.
+      placeholder: |
+        OS: macOS 15.2 / Ubuntu 24.04 / …
+        Docker: 27.x
+        Overrides: MOCK_DASHBOARD_AUTH_ENABLED=true, APP_URL=https://…
+    validations:
+      required: false
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: |
+        A minimal curl, endpoint config, or sequence of UI actions.
+        The more specific, the faster it gets fixed.
+      placeholder: |
+        1. Create an endpoint with method POST, path /webhook, body `{"event":"ping"}`
+        2. Send: curl -X POST http://localhost:18473/webhook -d '{"event":"ping"}'
+        3. Expected: 200 with the configured response
+        4. Actual: 404
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behaviour
+      description: Include any error messages, stack traces, or unexpected output.
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: |
+        Paste relevant output from `make logs`, `docker compose logs app`, or `storage/logs/`.
+        Remove any secrets before pasting. Leave blank if not applicable.
+      render: text
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Checklist
+      options:
+        - label: I searched existing issues and this is not a duplicate.
+          required: true
+        - label: This is not a security vulnerability (I would have used the Security Advisories link above instead).
+          required: true
