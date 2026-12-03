@@ -56,7 +56,28 @@ Postman request headers are preserved. A valid raw JSON/GraphQL body with no Con
 
 ## Scripts and saved examples
 
-Requests without their own events inherit the nearest ancestor event list. Non-empty pre-request and test scripts generate warnings naming the type and line count. Script content is never executed, translated, or retained in the mapped import cache/configuration. It exists only in the temporary uploaded source file until the normal upload cleanup.
+Requests without their own events inherit the nearest ancestor event list. Non-empty pre-request and test scripts generate warnings naming the script type and non-empty line count. Scripts are **never executed, translated, or imported** — no JavaScript interpreter is involved at any stage.
+
+### Script source display
+
+Each non-empty script appears as a collapsible disclosure row in the import preview, beneath any per-item warnings. The summary line shows the script type (Pre-request or Test), the non-empty line count, and any variable names statically extracted from that script (see below). Expanding the row shows the full source text as read-only code.
+
+Script source text is held only in the temporary mapped preview (a 15-minute cache keyed by the upload token). It is never written to the permanent configuration, endpoint records, or revision snapshots. When the preview expires or the upload file is cleaned up, the source text is gone.
+
+### Static pm.*.set() extraction
+
+`PostmanScriptAnalyzer` scans script source with a regex to find string-literal first arguments of:
+
+```
+pm.globals.set("name", …)
+pm.environment.set("name", …)
+pm.collectionVariables.set("name", …)
+pm.variables.set("name", …)
+```
+
+Extracted names are added to `variable_candidates` with source labels **"Pre-request script"** or **"Test script"**. They appear alongside template-token and scope-declaration candidates in the **Variable review** table with their source listed.
+
+Only string-literal names (single or double quotes) are extracted. Dynamic arguments — variable references, template literals, expressions — are intentionally skipped because they cannot be resolved without execution. `pm.get()` and all other non-`set` calls are ignored. Duplicate names across scopes are deduplicated; the first occurrence wins.
 
 Each saved example creates one Response: status from `code`, response headers, body, and the example name as `external_label`. All examples have weight 1 under **Weighted** selection. Invalid JSON response bodies stay raw with a warning. When `code` is missing/invalid, a valid HTTP/2 `:status` entry supplies the status with a preview warning; if neither is valid, status falls back to 200 with a warning. A valid `code` always wins. Pseudo-headers such as `:status`/`:authority` and invalid HTTP field names are skipped with preview warnings rather than stored as ordinary response headers. Duplicate response header names use the last value because MockDeck stores a header map.
 
@@ -88,7 +109,7 @@ Updates record the endpoint pre-state plus its full previous response pool under
 
 Native **1.5** exports include nullable endpoint `external_source` (`type`, `correlation_key`, `spec_title`, `imported_at`) and nullable response `external_label`. Older native formats default both to null. Revisions preserve both fields. Runtime call state remains excluded from exports/imports.
 
-`ImportMapper` defines the external mapped-document boundary; `PostmanMapper` owns Postman traversal, inheritance and warnings. `MappedImportService` owns cached previews, correlation analysis, transactions, collections, response replacement and revision batches using the shared `ImportPlan`/`ImportSummary`. A future OpenAPI mapper can implement the same contract and extend the existing format selector without copying this persistence or preview UI. No OpenAPI support is claimed in this release.
+`ImportMapper` defines the external mapped-document boundary; `PostmanMapper` owns Postman traversal, inheritance and warnings. `PostmanScriptAnalyzer` is a separate inert service called by `PostmanMapper` for each request's effective event list; it returns script metadata (type, line count, source, extracted set-names) without executing anything. `MappedImportService` owns cached previews, correlation analysis, transactions, collections, response replacement and revision batches using the shared `ImportPlan`/`ImportSummary`. A future OpenAPI mapper can implement the same contract and extend the existing format selector without copying this persistence or preview UI. No OpenAPI support is claimed in this release.
 
 ## Variable review, creation and resolution
 
