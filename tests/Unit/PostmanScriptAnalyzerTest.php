@@ -58,7 +58,7 @@ final class PostmanScriptAnalyzerTest extends TestCase
 
     public function test_exec_as_string_is_handled(): void
     {
-        $events = [['listen' => 'test', 'script' => ['exec' => "line1\nline2"]]];;
+        $events = [['listen' => 'test', 'script' => ['exec' => "line1\nline2"]]];
         $result = $this->analyzer->analyze($events);
         self::assertCount(1, $result);
         self::assertSame("line1\nline2", $result[0]['source']);

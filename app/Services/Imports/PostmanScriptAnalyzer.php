@@ -15,11 +15,11 @@ final class PostmanScriptAnalyzer
      *
      * @param  list<mixed>  $events  The raw `event` array from a Postman item/folder/collection.
      * @return list<array{type: string, line_count: int, source: string, set_names: list<string>}>
-     *         One entry per non-empty script, in document order.
-     *         `type`       — 'prerequest' or 'test'
-     *         `line_count` — number of non-empty lines
-     *         `source`     — full source text (joined lines, never executed)
-     *         `set_names`  — variable names extracted from pm.*.set("name", …) calls
+     *                                                                                             One entry per non-empty script, in document order.
+     *                                                                                             `type`       — 'prerequest' or 'test'
+     *                                                                                             `line_count` — number of non-empty lines
+     *                                                                                             `source`     — full source text (joined lines, never executed)
+     *                                                                                             `set_names`  — variable names extracted from pm.*.set("name", …) calls
      */
     public function analyze(array $events): array
     {

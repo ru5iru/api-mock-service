@@ -490,7 +490,6 @@ final readonly class PostmanMapper implements ImportMapper
         return $result;
     }
 
-
     private function variable(string $value): bool
     {
         return preg_match('/\{\{[^{}]+\}\}/', $value) === 1;
