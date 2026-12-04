@@ -360,6 +360,16 @@
                                             </details>
                                         </td></tr>
                                     @endif
+                                    @if (($item['scripts'] ?? []) !== [])
+                                        @foreach ($item['scripts'] as $scriptIndex => $script)
+                                            <tr><td colspan="4">
+                                                <details class="normalized-details" data-disclosure wire:ignore.self wire:key="postman-script-{{ $loop->parent->index }}-{{ $scriptIndex }}">
+                                                    <summary><x-disclosure-chevron />{{ $script['type'] === 'prerequest' ? 'Pre-request' : 'Test' }} script · {{ $script['line_count'] }} {{ Str::plural('line', $script['line_count']) }}@if ($script['set_names'] !== []) · sets {{ implode(', ', $script['set_names']) }}@endif</summary>
+                                                    <pre class="script-source">{{ $script['source'] }}</pre>
+                                                </details>
+                                            </td></tr>
+                                        @endforeach
+                                    @endif
                                 @endforeach
                             </tbody>
                         </table>
