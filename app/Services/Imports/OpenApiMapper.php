@@ -2,6 +2,8 @@
 
 namespace App\Services\Imports;
 
+use App\Services\Curl\CurlFormatter;
+use App\Services\Curl\ParsedCurl;
 use InvalidArgumentException;
 use JsonException;
 
@@ -63,14 +65,481 @@ final class OpenApiMapper implements ImportMapper
             $warnings[] = 'The "paths" field is missing or invalid; no endpoints will be imported.';
         }
 
+        $items = [];
+        $folders = [];
+        $operationWarnings = [];
+
+        foreach ($paths as $pathTemplate => $pathItem) {
+            if (! is_array($pathItem)) {
+                continue;
+            }
+            $pathItem = $this->resolveRef($pathItem);
+            $pathParameters = $this->extractParameters($pathItem['parameters'] ?? []);
+
+            foreach (['get', 'post', 'put', 'patch', 'delete', 'head', 'options'] as $method) {
+                if (! isset($pathItem[$method])) {
+                    continue;
+                }
+                $operation = $this->resolveRef($pathItem[$method]);
+                if (! is_array($operation)) {
+                    continue;
+                }
+
+                [$item, $itemWarnings] = $this->mapOperation(
+                    $baseUrl, $pathTemplate, strtoupper($method), $operation, $pathParameters
+                );
+                $items[] = $item;
+                foreach ($itemWarnings as $w) {
+                    $operationWarnings[] = $w;
+                }
+
+                // Collect tag-based folder names.
+                foreach ($this->list($operation['tags'] ?? [], 'tags') as $tag) {
+                    $tag = $this->text($tag);
+                    if ($tag !== '' && ! in_array($tag, $folders, true)) {
+                        $folders[] = $tag;
+                    }
+                }
+            }
+        }
+
         return [
             'type' => 'openapi',
             'title' => $title,
-            'folders' => [],
-            'items' => [],
-            'warnings' => $warnings,
-            '_base_url' => $baseUrl,
+            'folders' => $folders,
+            'items' => $items,
+            'warnings' => array_merge($warnings, $operationWarnings),
         ];
+    }
+
+    /**
+     * Map one operation (path + method + operation object) to an ImportMapper item.
+     *
+     * @param  list<array>  $pathParameters  Parameters declared at the path-item level.
+     * @return array{0: array, 1: list<string>}
+     */
+    private function mapOperation(string $baseUrl, string $pathTemplate, string $method, array $operation, array $pathParameters): array
+    {
+        $warnings = [];
+
+        // Merge path-level and operation-level parameters; operation takes precedence.
+        $operationParameters = $this->extractParameters($operation['parameters'] ?? []);
+        $merged = $this->mergeParameters($pathParameters, $operationParameters);
+
+        // Build URL with query string.
+        [$url, $hasPathPattern, $paramWarnings] = $this->buildUrl($baseUrl, $pathTemplate, $merged);
+        $warnings = array_merge($warnings, $paramWarnings);
+
+        // Build headers from header parameters.
+        $headers = $this->buildHeaders($merged);
+
+        // Build body.
+        [$body, $contentType, $bodyWarnings] = $this->buildBody($operation['requestBody'] ?? null);
+        $warnings = array_merge($warnings, $bodyWarnings);
+        if ($contentType !== null) {
+            $headers[] = ['name' => 'Content-Type', 'value' => $contentType];
+        }
+
+        // Security scheme warnings.
+        $effectiveSecurity = $operation['security'] ?? null;
+        if ($effectiveSecurity !== null && $effectiveSecurity !== []) {
+            $warnings[] = "Security scheme on {$method} {$pathTemplate} is not auto-imported; add auth headers to the curl manually.";
+        }
+
+        $curl = app(CurlFormatter::class)->format(new ParsedCurl($method, $url, $headers, $body));
+
+        // Build mock responses.
+        [$responses, $responseWarnings] = $this->buildResponses($operation['responses'] ?? []);
+        $warnings = array_merge($warnings, $responseWarnings);
+        if ($responses === []) {
+            $warnings[] = "No response examples found for {$method} {$pathTemplate}; a placeholder 200 response will be created.";
+            $responses = [['status_code' => 200, 'headers' => [], 'body' => '', 'body_mode' => 'static', 'weight' => 1, 'external_label' => '']];
+        }
+
+        $operationId = $this->text($operation['operationId'] ?? '');
+        $summary = $this->text($operation['summary'] ?? '');
+        $name = $operationId !== '' ? $operationId : ($summary !== '' ? $summary : "{$method} {$pathTemplate}");
+
+        $parsed = app(\App\Services\Curl\CurlParser::class)->parse($curl);
+
+        return [[
+            'name' => $name,
+            'method' => $parsed->method,
+            'path' => parse_url($parsed->url, PHP_URL_PATH) ?? $pathTemplate,
+            'collection' => null,
+            'correlation_key' => "{$method}:{$pathTemplate}",
+            'raw_curl' => $curl,
+            'variant' => null,
+            'excluded_query_params' => [],
+            'excluded_headers' => [],
+            'path_pattern_enabled' => $hasPathPattern,
+            'contains_secrets' => false,
+            'warnings' => $warnings,
+            'responses' => $responses,
+            'scripts' => [],
+        ], []];
+    }
+
+    /**
+     * Resolve and normalise a parameters array, deduplicating by (in, name).
+     *
+     * @return list<array{in: string, name: string, required: bool, example: mixed}>
+     */
+    private function extractParameters(mixed $raw): array
+    {
+        $result = [];
+        foreach ($this->list($raw, 'parameters') as $param) {
+            $param = $this->resolveRef($param);
+            if (! is_array($param) || ! isset($param['name'], $param['in'])) {
+                continue;
+            }
+            $result[] = [
+                'in' => (string) $param['in'],
+                'name' => (string) $param['name'],
+                'required' => (bool) ($param['required'] ?? false),
+                'example' => $this->paramExample($param),
+            ];
+        }
+
+        return $result;
+    }
+
+    /** Operation params override path params with same (in, name). */
+    private function mergeParameters(array $pathParams, array $opParams): array
+    {
+        $index = [];
+        foreach ($pathParams as $p) {
+            $index[$p['in'].':'.$p['name']] = $p;
+        }
+        foreach ($opParams as $p) {
+            $index[$p['in'].':'.$p['name']] = $p;
+        }
+
+        return array_values($index);
+    }
+
+    /**
+     * Build the full URL, substituting path params and appending query params.
+     * Returns [url, hasPathPattern, warnings].
+     *
+     * @return array{0: string, 1: bool, 2: list<string>}
+     */
+    private function buildUrl(string $baseUrl, string $pathTemplate, array $params): array
+    {
+        $warnings = [];
+        $hasPathPattern = false;
+        $path = $pathTemplate;
+
+        // Path params: replace {param} with the example value. The placeholder
+        // signals that path_pattern_enabled should be set so MockDeck matches any value.
+        foreach ($params as $p) {
+            if ($p['in'] !== 'path') {
+                continue;
+            }
+            $placeholder = '{'.$p['name'].'}';
+            if (str_contains($path, $placeholder)) {
+                $example = is_scalar($p['example']) ? (string) $p['example'] : $p['name'];
+                $path = str_replace($placeholder, $example, $path);
+                $hasPathPattern = true;
+                $warnings[] = "Path parameter {{$p['name']}} on {$pathTemplate} will be matched as a wildcard pattern.";
+            }
+        }
+
+        // If any unreplaced {vars} remain, enable path pattern.
+        if (preg_match('/\{[^}]+\}/', $path) === 1) {
+            $path = (string) preg_replace('/\{([^}]+)\}/', '$1', $path);
+            $hasPathPattern = true;
+        }
+
+        $url = $baseUrl.$path;
+
+        // Query params.
+        $query = [];
+        foreach ($params as $p) {
+            if ($p['in'] !== 'query') {
+                continue;
+            }
+            $value = is_scalar($p['example']) ? (string) $p['example'] : $p['name'];
+            $query[] = rawurlencode($p['name']).'='.rawurlencode($value);
+        }
+        if ($query !== []) {
+            $url .= '?'.implode('&', $query);
+        }
+
+        return [$url, $hasPathPattern, $warnings];
+    }
+
+    /** Build curl headers from header parameters. */
+    private function buildHeaders(array $params): array
+    {
+        $headers = [];
+        foreach ($params as $p) {
+            if ($p['in'] !== 'header') {
+                continue;
+            }
+            $value = is_scalar($p['example']) ? (string) $p['example'] : $p['name'];
+            $headers[] = ['name' => $p['name'], 'value' => $value];
+        }
+
+        return $headers;
+    }
+
+    /**
+     * Build the curl body from requestBody.
+     * Returns [body, contentType|null, warnings].
+     *
+     * @return array{0: string, 1: string|null, 2: list<string>}
+     */
+    private function buildBody(mixed $requestBody): array
+    {
+        if ($requestBody === null) {
+            return ['', null, []];
+        }
+
+        $requestBody = $this->resolveRef($requestBody);
+        if (! is_array($requestBody)) {
+            return ['', null, []];
+        }
+
+        $content = $requestBody['content'] ?? [];
+        if (! is_array($content)) {
+            return ['', null, []];
+        }
+
+        // Prefer application/json, then form-urlencoded, then first available.
+        $preferred = ['application/json', 'application/x-www-form-urlencoded'];
+        $mediaType = null;
+        $mediaKey = null;
+        foreach ($preferred as $ct) {
+            if (isset($content[$ct]) && is_array($content[$ct])) {
+                $mediaType = $content[$ct];
+                $mediaKey = $ct;
+                break;
+            }
+        }
+        if ($mediaType === null) {
+            foreach ($content as $ct => $mt) {
+                if (is_array($mt)) {
+                    $mediaType = $mt;
+                    $mediaKey = $ct;
+                    break;
+                }
+            }
+        }
+
+        if ($mediaType === null || $mediaKey === null) {
+            return ['', null, []];
+        }
+
+        $example = $this->extractBodyExample($mediaType);
+        if ($example === null) {
+            return ['', $mediaKey, []];
+        }
+
+        if ($mediaKey === 'application/json' || str_contains($mediaKey, 'json')) {
+            $body = is_string($example) ? $example : json_encode($example, JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR);
+
+            return [$body, 'application/json', []];
+        }
+
+        if ($mediaKey === 'application/x-www-form-urlencoded') {
+            if (is_array($example)) {
+                $pairs = [];
+                foreach ($example as $k => $v) {
+                    $pairs[] = rawurlencode((string) $k).'='.rawurlencode(is_scalar($v) ? (string) $v : json_encode($v));
+                }
+                $body = implode('&', $pairs);
+            } else {
+                $body = is_string($example) ? $example : '';
+            }
+
+            return [$body, 'application/x-www-form-urlencoded', []];
+        }
+
+        // Other content types: attempt plain string.
+        $body = is_string($example) ? $example : json_encode($example);
+
+        return [$body, $mediaKey, []];
+    }
+
+    /**
+     * Extract the first usable example value from a media-type object.
+     * Checks: mediaType.example, mediaType.examples[*].value, schema.example, schema.default.
+     */
+    private function extractBodyExample(array $mediaType): mixed
+    {
+        if (array_key_exists('example', $mediaType) && $mediaType['example'] !== null) {
+            return $mediaType['example'];
+        }
+
+        if (is_array($mediaType['examples'] ?? null)) {
+            foreach ($mediaType['examples'] as $ex) {
+                $ex = $this->resolveRef($ex);
+                if (is_array($ex) && array_key_exists('value', $ex) && $ex['value'] !== null) {
+                    return $ex['value'];
+                }
+            }
+        }
+
+        $schema = isset($mediaType['schema']) ? $this->resolveRef($mediaType['schema']) : null;
+        if (is_array($schema)) {
+            if (array_key_exists('example', $schema) && $schema['example'] !== null) {
+                return $schema['example'];
+            }
+            if (array_key_exists('default', $schema) && $schema['default'] !== null) {
+                return $schema['default'];
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Extract the first usable example value from a parameter object.
+     */
+    private function paramExample(array $param): mixed
+    {
+        if (array_key_exists('example', $param) && $param['example'] !== null) {
+            return $param['example'];
+        }
+        if (is_array($param['examples'] ?? null)) {
+            foreach ($param['examples'] as $ex) {
+                $ex = $this->resolveRef($ex);
+                if (is_array($ex) && array_key_exists('value', $ex)) {
+                    return $ex['value'];
+                }
+            }
+        }
+        $schema = isset($param['schema']) ? $this->resolveRef($param['schema']) : null;
+        if (is_array($schema)) {
+            if (array_key_exists('example', $schema)) {
+                return $schema['example'];
+            }
+            if (array_key_exists('default', $schema)) {
+                return $schema['default'];
+            }
+        }
+
+        return $param['name'];
+    }
+
+    /**
+     * Build mock responses from the OpenAPI responses object.
+     * Returns [responses, warnings].
+     *
+     * @return array{0: list<array>, 1: list<string>}
+     */
+    private function buildResponses(mixed $responsesObj): array
+    {
+        $responses = [];
+        $warnings = [];
+
+        if (! is_array($responsesObj) || $responsesObj === []) {
+            return [$responses, $warnings];
+        }
+
+        foreach ($responsesObj as $statusCode => $responseObj) {
+            if ($statusCode === 'default') {
+                $statusCode = 200;
+            }
+            $code = (int) $statusCode;
+            if ($code < 100 || $code > 599) {
+                continue;
+            }
+
+            $responseObj = $this->resolveRef($responseObj);
+            if (! is_array($responseObj)) {
+                continue;
+            }
+
+            // Build response-level headers.
+            $responseHeaders = [];
+            foreach ($this->list($responseObj['headers'] ?? [], 'headers') as $hName => $hDef) {
+                $hDef = $this->resolveRef($hDef);
+                if (! is_array($hDef)) {
+                    continue;
+                }
+                $value = $hDef['example'] ?? $hDef['schema']['example'] ?? $hDef['schema']['default'] ?? $hName;
+                $responseHeaders[$hName] = (string) $value;
+            }
+
+            $content = $responseObj['content'] ?? [];
+            if (! is_array($content) || $content === []) {
+                // No content: produce a body-less response.
+                $responses[] = $this->responseItem($code, $responseHeaders, '', 'static', '');
+
+                continue;
+            }
+
+            // For each media type with examples, produce a mock response.
+            $produced = false;
+            foreach ($content as $mediaKey => $mediaType) {
+                if (! is_array($mediaType)) {
+                    continue;
+                }
+
+                // Collect named examples.
+                if (is_array($mediaType['examples'] ?? null) && $mediaType['examples'] !== []) {
+                    foreach ($mediaType['examples'] as $exampleName => $ex) {
+                        $ex = $this->resolveRef($ex);
+                        if (! is_array($ex) || ! array_key_exists('value', $ex)) {
+                            continue;
+                        }
+                        $value = $ex['value'];
+                        $body = is_string($value) ? $value : json_encode($value, JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR);
+                        $headers = $responseHeaders;
+                        if (str_contains($mediaKey, 'json') && ! isset($headers['Content-Type'])) {
+                            $headers['Content-Type'] = $mediaKey;
+                        }
+                        $responses[] = $this->responseItem($code, $headers, $body, 'static', (string) $exampleName);
+                        $produced = true;
+                    }
+
+                    continue;
+                }
+
+                // Inline example.
+                $example = $this->extractBodyExample($mediaType);
+                if ($example !== null) {
+                    $body = is_string($example) ? $example : json_encode($example, JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR);
+                    $headers = $responseHeaders;
+                    if (str_contains($mediaKey, 'json') && ! isset($headers['Content-Type'])) {
+                        $headers['Content-Type'] = $mediaKey;
+                    }
+                    $responses[] = $this->responseItem($code, $headers, $body, 'static', '');
+                    $produced = true;
+                }
+            }
+
+            if (! $produced) {
+                // Content types defined but no examples; produce empty body.
+                $responses[] = $this->responseItem($code, $responseHeaders, '', 'static', '');
+            }
+        }
+
+        return [$responses, $warnings];
+    }
+
+    private function responseItem(int $code, array $headers, string $body, string $mode, string $label): array
+    {
+        return [
+            'status_code' => $code,
+            'headers' => $headers,
+            'body' => $body,
+            'body_mode' => $mode,
+            'weight' => 1,
+            'external_label' => $label,
+        ];
+    }
+
+    /** Cast a mixed value to a list; warn on non-array. */
+    private function list(mixed $value, string $context): array
+    {
+        if (! is_array($value)) {
+            return [];
+        }
+
+        return $value;
     }
 
     /**

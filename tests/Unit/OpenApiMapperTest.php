@@ -277,4 +277,298 @@ class OpenApiMapperTest extends TestCase
         $resolved = $mapper->resolveRef(['$ref' => '#/components/schemas/Pet']);
         $this->assertSame(['type' => 'string'], $resolved['properties']['name']);
     }
+
+    // --- path/operation mapping ---
+
+    private function simpleGetDoc(array $extraOperation = []): string
+    {
+        return json_encode([
+            'openapi' => '3.0.3',
+            'info' => ['title' => 'Test API', 'version' => '1'],
+            'servers' => [['url' => 'https://api.example.com']],
+            'paths' => [
+                '/pets' => [
+                    'get' => array_merge(['operationId' => 'listPets', 'responses' => ['200' => ['description' => 'ok']]], $extraOperation),
+                ],
+            ],
+        ]);
+    }
+
+    public function test_maps_simple_get_operation(): void
+    {
+        $result = $this->mapper()->map($this->simpleGetDoc());
+        $this->assertCount(1, $result['items']);
+        $item = $result['items'][0];
+        $this->assertSame('listPets', $item['name']);
+        $this->assertSame('GET', $item['method']);
+        $this->assertStringContainsString('/pets', $item['raw_curl']);
+        $this->assertFalse($item['path_pattern_enabled']);
+    }
+
+    public function test_uses_summary_as_name_when_no_operation_id(): void
+    {
+        $doc = json_encode([
+            'openapi' => '3.0.3',
+            'info' => ['title' => 'x', 'version' => '1'],
+            'servers' => [['url' => 'https://api.example.com']],
+            'paths' => [
+                '/pets' => ['get' => ['summary' => 'List all pets', 'responses' => ['200' => ['description' => 'ok']]]],
+            ],
+        ]);
+        $result = $this->mapper()->map($doc);
+        $this->assertSame('List all pets', $result['items'][0]['name']);
+    }
+
+    public function test_falls_back_to_method_path_name(): void
+    {
+        $doc = json_encode([
+            'openapi' => '3.0.3',
+            'info' => ['title' => 'x', 'version' => '1'],
+            'servers' => [['url' => 'https://api.example.com']],
+            'paths' => ['/pets' => ['post' => ['responses' => ['201' => ['description' => 'created']]]]],
+        ]);
+        $result = $this->mapper()->map($doc);
+        $this->assertSame('POST /pets', $result['items'][0]['name']);
+    }
+
+    public function test_maps_multiple_methods_on_same_path(): void
+    {
+        $doc = json_encode([
+            'openapi' => '3.0.3',
+            'info' => ['title' => 'x', 'version' => '1'],
+            'servers' => [['url' => 'https://api.example.com']],
+            'paths' => [
+                '/pets' => [
+                    'get' => ['operationId' => 'listPets', 'responses' => ['200' => ['description' => 'ok']]],
+                    'post' => ['operationId' => 'createPet', 'responses' => ['201' => ['description' => 'created']]],
+                ],
+            ],
+        ]);
+        $result = $this->mapper()->map($doc);
+        $this->assertCount(2, $result['items']);
+        $methods = array_column($result['items'], 'method');
+        $this->assertContains('GET', $methods);
+        $this->assertContains('POST', $methods);
+    }
+
+    // --- path parameters ---
+
+    public function test_path_parameter_enables_pattern_matching(): void
+    {
+        $doc = json_encode([
+            'openapi' => '3.0.3',
+            'info' => ['title' => 'x', 'version' => '1'],
+            'servers' => [['url' => 'https://api.example.com']],
+            'paths' => [
+                '/pets/{petId}' => [
+                    'get' => [
+                        'operationId' => 'getPet',
+                        'parameters' => [['name' => 'petId', 'in' => 'path', 'required' => true, 'example' => 123]],
+                        'responses' => ['200' => ['description' => 'ok']],
+                    ],
+                ],
+            ],
+        ]);
+        $result = $this->mapper()->map($doc);
+        $item = $result['items'][0];
+        $this->assertTrue($item['path_pattern_enabled']);
+        $this->assertStringContainsString('123', $item['raw_curl']);
+    }
+
+    // --- query parameters ---
+
+    public function test_query_parameters_appended_to_url(): void
+    {
+        $doc = json_encode([
+            'openapi' => '3.0.3',
+            'info' => ['title' => 'x', 'version' => '1'],
+            'servers' => [['url' => 'https://api.example.com']],
+            'paths' => [
+                '/pets' => [
+                    'get' => [
+                        'operationId' => 'listPets',
+                        'parameters' => [
+                            ['name' => 'limit', 'in' => 'query', 'example' => 10],
+                            ['name' => 'offset', 'in' => 'query', 'example' => 0],
+                        ],
+                        'responses' => ['200' => ['description' => 'ok']],
+                    ],
+                ],
+            ],
+        ]);
+        $result = $this->mapper()->map($doc);
+        $this->assertStringContainsString('limit=10', $result['items'][0]['raw_curl']);
+        $this->assertStringContainsString('offset=0', $result['items'][0]['raw_curl']);
+    }
+
+    // --- header parameters ---
+
+    public function test_header_parameters_added_to_curl(): void
+    {
+        $doc = json_encode([
+            'openapi' => '3.0.3',
+            'info' => ['title' => 'x', 'version' => '1'],
+            'servers' => [['url' => 'https://api.example.com']],
+            'paths' => [
+                '/pets' => [
+                    'get' => [
+                        'operationId' => 'listPets',
+                        'parameters' => [['name' => 'X-Request-Id', 'in' => 'header', 'example' => 'abc']],
+                        'responses' => ['200' => ['description' => 'ok']],
+                    ],
+                ],
+            ],
+        ]);
+        $result = $this->mapper()->map($doc);
+        $this->assertStringContainsString('X-Request-Id', $result['items'][0]['raw_curl']);
+        $this->assertStringContainsString('abc', $result['items'][0]['raw_curl']);
+    }
+
+    // --- request body ---
+
+    public function test_json_request_body_added_as_data_raw(): void
+    {
+        $doc = json_encode([
+            'openapi' => '3.0.3',
+            'info' => ['title' => 'x', 'version' => '1'],
+            'servers' => [['url' => 'https://api.example.com']],
+            'paths' => [
+                '/pets' => [
+                    'post' => [
+                        'operationId' => 'createPet',
+                        'requestBody' => [
+                            'content' => [
+                                'application/json' => [
+                                    'schema' => ['type' => 'object', 'example' => ['name' => 'Fido', 'age' => 3]],
+                                ],
+                            ],
+                        ],
+                        'responses' => ['201' => ['description' => 'created']],
+                    ],
+                ],
+            ],
+        ]);
+        $result = $this->mapper()->map($doc);
+        $curl = $result['items'][0]['raw_curl'];
+        $this->assertStringContainsString('--data-raw', $curl);
+        $this->assertStringContainsString('Fido', $curl);
+        $this->assertStringContainsString('Content-Type', $curl);
+    }
+
+    // --- response mapping ---
+
+    public function test_response_examples_become_mock_responses(): void
+    {
+        $doc = json_encode([
+            'openapi' => '3.0.3',
+            'info' => ['title' => 'x', 'version' => '1'],
+            'servers' => [['url' => 'https://api.example.com']],
+            'paths' => [
+                '/pets' => [
+                    'get' => [
+                        'operationId' => 'listPets',
+                        'responses' => [
+                            '200' => [
+                                'description' => 'ok',
+                                'content' => [
+                                    'application/json' => [
+                                        'examples' => [
+                                            'empty' => ['value' => []],
+                                            'one-pet' => ['value' => [['id' => 1, 'name' => 'Fido']]],
+                                        ],
+                                    ],
+                                ],
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+        ]);
+        $result = $this->mapper()->map($doc);
+        $responses = $result['items'][0]['responses'];
+        $this->assertCount(2, $responses);
+        $this->assertSame(200, $responses[0]['status_code']);
+        $labels = array_column($responses, 'external_label');
+        $this->assertContains('empty', $labels);
+        $this->assertContains('one-pet', $labels);
+    }
+
+    public function test_placeholder_response_added_when_no_examples(): void
+    {
+        $result = $this->mapper()->map($this->simpleGetDoc());
+        $item = $result['items'][0];
+        $this->assertCount(1, $item['responses']);
+        $this->assertSame(200, $item['responses'][0]['status_code']);
+        // Should warn about no examples.
+        $allWarnings = array_merge($result['warnings'], $item['warnings']);
+        $this->assertTrue(array_reduce($allWarnings, fn ($c, $w) => $c || str_contains($w, 'placeholder'), false));
+    }
+
+    public function test_multiple_status_codes_produce_separate_responses(): void
+    {
+        $doc = json_encode([
+            'openapi' => '3.0.3',
+            'info' => ['title' => 'x', 'version' => '1'],
+            'servers' => [['url' => 'https://api.example.com']],
+            'paths' => [
+                '/pets' => [
+                    'get' => [
+                        'operationId' => 'getPet',
+                        'responses' => [
+                            '200' => ['description' => 'ok', 'content' => ['application/json' => ['example' => ['id' => 1]]]],
+                            '404' => ['description' => 'not found', 'content' => ['application/json' => ['example' => ['error' => 'not found']]]],
+                        ],
+                    ],
+                ],
+            ],
+        ]);
+        $result = $this->mapper()->map($doc);
+        $codes = array_column($result['items'][0]['responses'], 'status_code');
+        sort($codes);
+        $this->assertSame([200, 404], $codes);
+    }
+
+    // --- tag-based folders ---
+
+    public function test_tags_populate_folders(): void
+    {
+        $doc = json_encode([
+            'openapi' => '3.0.3',
+            'info' => ['title' => 'x', 'version' => '1'],
+            'servers' => [['url' => 'https://api.example.com']],
+            'paths' => [
+                '/pets' => ['get' => ['tags' => ['pets', 'animals'], 'operationId' => 'listPets', 'responses' => ['200' => ['description' => 'ok']]]],
+                '/owners' => ['get' => ['tags' => ['pets'], 'operationId' => 'listOwners', 'responses' => ['200' => ['description' => 'ok']]]],
+            ],
+        ]);
+        $result = $this->mapper()->map($doc);
+        $this->assertContains('pets', $result['folders']);
+        $this->assertContains('animals', $result['folders']);
+        // De-duplicated.
+        $this->assertSame(2, count(array_unique($result['folders'])));
+    }
+
+    // --- security warning ---
+
+    public function test_security_on_operation_emits_warning(): void
+    {
+        $doc = json_encode([
+            'openapi' => '3.0.3',
+            'info' => ['title' => 'x', 'version' => '1'],
+            'servers' => [['url' => 'https://api.example.com']],
+            'paths' => [
+                '/pets' => [
+                    'get' => [
+                        'operationId' => 'listPets',
+                        'security' => [['bearerAuth' => []]],
+                        'responses' => ['200' => ['description' => 'ok']],
+                    ],
+                ],
+            ],
+        ]);
+        $result = $this->mapper()->map($doc);
+        $item = $result['items'][0];
+        $allWarnings = array_merge($result['warnings'], $item['warnings']);
+        $this->assertTrue(array_reduce($allWarnings, fn ($c, $w) => $c || str_contains($w, 'Security scheme'), false));
+    }
 }
