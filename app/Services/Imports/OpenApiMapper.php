@@ -3,6 +3,7 @@
 namespace App\Services\Imports;
 
 use App\Services\Curl\CurlFormatter;
+use App\Services\Curl\CurlParser;
 use App\Services\Curl\ParsedCurl;
 use InvalidArgumentException;
 use JsonException;
@@ -88,17 +89,27 @@ final class OpenApiMapper implements ImportMapper
                 [$item, $itemWarnings] = $this->mapOperation(
                     $baseUrl, $pathTemplate, strtoupper($method), $operation, $pathParameters
                 );
+
+                // Assign collection from the first tag; fall back to the spec title.
+                $operationTags = [];
+                foreach ($this->list($operation['tags'] ?? [], 'tags') as $tag) {
+                    $tag = $this->text($tag);
+                    if ($tag !== '') {
+                        $operationTags[] = $tag;
+                    }
+                }
+                $item['collection'] = $operationTags !== [] ? $operationTags[0] : $title;
+
+                // Collect unique folder names from tags.
+                foreach ($operationTags as $tag) {
+                    if (! in_array($tag, $folders, true)) {
+                        $folders[] = $tag;
+                    }
+                }
+
                 $items[] = $item;
                 foreach ($itemWarnings as $w) {
                     $operationWarnings[] = $w;
-                }
-
-                // Collect tag-based folder names.
-                foreach ($this->list($operation['tags'] ?? [], 'tags') as $tag) {
-                    $tag = $this->text($tag);
-                    if ($tag !== '' && ! in_array($tag, $folders, true)) {
-                        $folders[] = $tag;
-                    }
                 }
             }
         }
@@ -160,13 +171,13 @@ final class OpenApiMapper implements ImportMapper
         $summary = $this->text($operation['summary'] ?? '');
         $name = $operationId !== '' ? $operationId : ($summary !== '' ? $summary : "{$method} {$pathTemplate}");
 
-        $parsed = app(\App\Services\Curl\CurlParser::class)->parse($curl);
+        $parsed = app(CurlParser::class)->parse($curl);
 
         return [[
             'name' => $name,
             'method' => $parsed->method,
             'path' => parse_url($parsed->url, PHP_URL_PATH) ?? $pathTemplate,
-            'collection' => null,
+            'collection' => null, // Overwritten by map() using the operation's first tag.
             'correlation_key' => "{$method}:{$pathTemplate}",
             'raw_curl' => $curl,
             'variant' => null,
