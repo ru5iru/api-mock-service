@@ -326,6 +326,50 @@ final class ConfigTransferTest extends TestCase
             ->assertHeader('Content-Disposition', 'attachment; filename="mockdeck-export-20260920.json"');
     }
 
+    // ── OpenAPI export ───────────────────────────────────────────────────────
+
+    public function test_livewire_openapi_export_downloads_valid_document(): void
+    {
+        Carbon::setTestNow('2026-09-20 12:00:00 UTC');
+        $endpoint = MockEndpoint::factory()->create([
+            'name' => 'List users',
+            'raw_curl' => "curl 'https://api.example.test/users'",
+        ]);
+        $endpoint->responses()->create([
+            'status_code' => 200,
+            'headers' => ['Content-Type' => 'application/json'],
+            'body' => '{"ok":true}',
+            'body_mode' => 'static',
+            'editor_view' => 'builder',
+            'seed_mode' => 'random',
+            'delay_ms' => 0,
+            'weight' => 1,
+        ]);
+
+        Livewire::test(ConfigTransfer::class)
+            ->call('selectExportFormat', 'openapi')
+            ->call('exportAll')
+            ->assertHasNoErrors()
+            ->assertFileDownloaded('openapi-export-20260920.json');
+    }
+
+    public function test_livewire_openapi_export_selected_endpoints_only(): void
+    {
+        $kept = MockEndpoint::factory()->create([
+            'raw_curl' => "curl 'https://api.example.test/items'",
+        ]);
+        MockEndpoint::factory()->create([
+            'raw_curl' => "curl 'https://api.example.test/orders'",
+        ]);
+
+        Livewire::test(ConfigTransfer::class)
+            ->set('selectedEndpointUuids', [$kept->uuid])
+            ->call('selectExportFormat', 'openapi')
+            ->call('exportSelected')
+            ->assertHasNoErrors()
+            ->assertFileDownloaded();
+    }
+
     public function test_cli_dry_run_does_not_write_and_apply_imports_the_document(): void
     {
         $endpoint = MockEndpoint::factory()->create([

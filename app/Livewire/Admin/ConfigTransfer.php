@@ -11,6 +11,7 @@ use App\Services\Config\ConfigImporter;
 use App\Services\Config\ImportMode;
 use App\Services\Environments\EnvironmentContext;
 use App\Services\Imports\MappedImportService;
+use App\Services\Imports\OpenApiExporter;
 use App\Services\Imports\OpenApiMapper;
 use App\Services\Imports\PostmanMapper;
 use App\Services\Revisions\RevisionManager;
@@ -46,6 +47,8 @@ final class ConfigTransfer extends Component
     public string $exportCollectionId = '';
 
     public string $exportEnvironmentId = '';
+
+    public string $exportFormat = 'native';
 
     public ?TemporaryUploadedFile $configFile = null;
 
@@ -104,6 +107,15 @@ final class ConfigTransfer extends Component
         $this->environmentFile = null;
         $this->variableMode = 'exclude';
         $this->variableFieldOverrides = [];
+    }
+
+    public function selectExportFormat(string $format): void
+    {
+        if (! in_array($format, ['native', 'openapi'], true)) {
+            return;
+        }
+        $this->exportFormat = $format;
+        $this->resetErrorBag('export');
     }
 
     public function updatedEnvironmentFile(): void
@@ -226,6 +238,10 @@ final class ConfigTransfer extends Component
 
     public function exportAll(ConfigExporter $exporter): ?StreamedResponse
     {
+        if ($this->exportFormat === 'openapi') {
+            return $this->downloadOpenApi(null);
+        }
+
         return $this->download($exporter, null);
     }
 
@@ -235,6 +251,10 @@ final class ConfigTransfer extends Component
             $this->addError('selectedEndpointUuids', 'Select at least one endpoint to export.');
 
             return null;
+        }
+
+        if ($this->exportFormat === 'openapi') {
+            return $this->downloadOpenApi($this->selectedEndpointUuids);
         }
 
         return $this->download($exporter, $this->selectedEndpointUuids);
@@ -367,6 +387,40 @@ final class ConfigTransfer extends Component
             'environments' => Environment::query()->orderByDesc('is_default')->orderBy('name')->get(),
             'undoItems' => $this->undoItems(),
         ]);
+    }
+
+    /** @param list<string>|null $endpointUuids */
+    private function downloadOpenApi(?array $endpointUuids): ?StreamedResponse
+    {
+        $this->resetErrorBag('selectedEndpointUuids');
+
+        if ($this->exportScope === 'collection' && $this->exportCollectionId === '') {
+            $this->addError('export', 'Choose a collection before exporting this scope.');
+
+            return null;
+        }
+        if ($this->exportScope === 'environment' && $this->exportEnvironmentId === '') {
+            $this->addError('export', 'Choose an environment before exporting this scope.');
+
+            return null;
+        }
+
+        $endpoints = $this->exportQuery()
+            ->with(['responses', 'collection'])
+            ->when($endpointUuids !== null, fn (Builder $query) => $query->whereIn('uuid', $endpointUuids))
+            ->get();
+
+        $document = app(OpenApiExporter::class)->export($endpoints);
+        $json = json_encode($document, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        $filename = 'openapi-export-'.now()->utc()->format('Ymd').'.json';
+
+        return response()->streamDownload(
+            static function () use ($json): void {
+                echo $json;
+            },
+            $filename,
+            ['Content-Type' => 'application/json; charset=UTF-8'],
+        );
     }
 
     /** @param list<string>|null $endpointUuids */

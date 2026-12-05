@@ -76,6 +76,15 @@
             <div class="transfer-export-options">
             <div class="card-heading tight"><h2>Export options</h2><span class="ui-badge">JSON</span></div>
             <div class="transfer-options-content">
+
+            <div class="segmented-control" role="group" aria-label="Export format">
+                <button type="button" wire:click="selectExportFormat('native')" aria-pressed="{{ $exportFormat === 'native' ? 'true' : 'false' }}">Native</button>
+                <button type="button" wire:click="selectExportFormat('openapi')" aria-pressed="{{ $exportFormat === 'openapi' ? 'true' : 'false' }}">OpenAPI</button>
+            </div>
+
+            @if ($exportFormat === 'openapi')
+                <p class="transfer-format-note">Exports paths and mock responses as an OpenAPI 3.0.3 document. Import this file into API clients, documentation tools, or any OpenAPI-compatible tool.</p>
+            @else
             <label class="toggle-row transfer-toggle">
                 <span>
                     <strong>Redact request secrets</strong>
@@ -107,14 +116,23 @@
                     <span>I understand this export may contain credentials.</span>
                 </label>
             @endif
+            @endif
             @error('redactSecrets') <p class="field-error" data-error-for="{{ 'redactSecrets' }}">{{ $message }}</p> @enderror
             @error('export') <p class="field-error" data-error-for="{{ 'export' }}">{{ $message }}</p> @enderror
 
+            @if ($exportFormat === 'openapi')
+            <div class="export-facts">
+                <div><strong>Included</strong><span>Paths, operations, request bodies, and mock response examples</span></div>
+                <div><strong>Not included</strong><span>Mock rules, environment overrides, and application credentials</span></div>
+                <div><strong>Filename</strong><code>openapi-export-{{ now()->utc()->format('Ymd') }}.json</code></div>
+            </div>
+            @else
             <div class="export-facts">
                 <div><strong>Included</strong><span>Endpoints, responses, collections, tags, environments, and non-secret variables</span></div>
                 <div><strong>Not included</strong><span>Request logs and application credentials</span></div>
                 <div><strong>Filename</strong><code>mockdeck-export-{{ now()->utc()->format('Ymd') }}.json</code></div>
             </div>
+            @endif
 
             <div class="form-actions transfer-actions">
                 <span class="disabled-tooltip" title="{{ $selectedEndpointUuids === [] ? 'Select at least one endpoint to enable this export.' : '' }}">
