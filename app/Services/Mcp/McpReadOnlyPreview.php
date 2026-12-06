@@ -9,7 +9,7 @@ final class McpReadOnlyPreview
 {
     public static function tool(string $name): bool
     {
-        return in_array($name, ['preview_template', 'preview_postman_import'], true);
+        return in_array($name, ['preview_template', 'preview_openapi_import', 'preview_postman_import'], true);
     }
 
     public static function requested(Request $request): bool
