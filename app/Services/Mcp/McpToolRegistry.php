@@ -42,7 +42,11 @@ final class McpToolRegistry
         $import = [...$run, 'collection' => $string(config('mock.portable_config.max_bytes', 2097152)),
             'environment' => $string(config('mock.portable_config.max_bytes', 2097152)),
             'mode' => $enum(['create-only', 'upsert', 'clone']), 'mask_secrets' => ['type' => 'boolean'], 'variable_mode' => $enum(['exclude', 'resolve'])];
+        $openApiImport = [...$run, 'document' => $string(config('mock.portable_config.max_bytes', 2097152)),
+            'mode' => $enum(['create-only', 'upsert', 'clone']), 'mask_secrets' => ['type' => 'boolean']];
         $definitions = [
+            'apply_openapi_import' => ['Atomically import the same OpenAPI JSON reviewed in preview_openapi_import into this active owned run. Creates/updates/skips using the shared dashboard importer; default create-only, upsert replaces matching response pools, clone always creates. Required idempotency key: identical full input returns the cached result, different input conflicts. Returns summary, applied plan and both routing curls for changed mocks. Collections are shared metadata; mocks/responses/history are run-owned.', $object([...$openApiImport, 'idempotency_key' => $string(128)], ['run_id', 'document', 'idempotency_key'])],
+            'preview_openapi_import' => ['Analyze OpenAPI 3.0 or Swagger 2.0 JSON within your owned run. Returns the dashboard import plan: actions and credential warnings. Default create-only. No files, preview cache, audit rows or credential timestamps are saved.', $object($openApiImport, ['run_id', 'document'])],
             'apply_postman_import' => ['Atomically import the same Postman JSON/options reviewed in preview_postman_import into this active owned run. Creates/updates/skips using the shared dashboard importer; default create-only, upsert replaces matching response pools, clone always creates. Required idempotency key: identical full input returns the cached result, different input conflicts. Returns summary, applied plan and both routing curls for changed mocks. Folder Collections are shared metadata; mocks/responses/history are run-owned. Never executes scripts or creates Environment variables.', $object([...$import, 'idempotency_key' => $string(128)], ['run_id', 'collection', 'idempotency_key'])],
             'preview_postman_import' => ['Analyze Postman v2.1 JSON and optional companion Environment JSON within your owned run. Returns the dashboard import plan: actions, variable candidates, credential and inert script warnings. Default create-only/exclude; resolve freezes values from the run-bound Environment. No files, variables, preview cache, audit rows or credential timestamps are saved. Scripts never execute.', $object($import, ['run_id', 'collection'])],
             'start_test_run' => ['Create an isolated run owned by this credential, bound to an Environment name (defaults to the active environment without changing it). Returns instructions for both header and prefix routing.', $object(['label' => $string(), 'environment' => $string(), 'preferred' => $preference], ['label'])],
@@ -63,11 +67,11 @@ final class McpToolRegistry
             'reset_test_run' => ['Reset only this active owned run’s counters, sequence positions and verification evidence. Preserve all mock configuration; record the reset in run history. Requires cleanup permission.', $object($run, ['run_id'])],
             'finish_test_run' => ['Finish your run with delete_mocks or keep_mocks. Deletion affects only this run. Repeating finish returns the original final summary and never performs additional cleanup. Requires cleanup permission.', $object([...$run, 'cleanup' => $enum(['delete_mocks', 'keep_mocks'])], ['run_id', 'cleanup'])],
         ];
-        $readOnly = ['list_test_runs', 'list_mocks', 'get_mock', 'validate_mock', 'get_mock_url', 'preview_template', 'preview_postman_import', 'peek_next_response', 'explain_match', 'get_unmatched_requests', 'get_calls', 'assert_calls'];
+        $readOnly = ['list_test_runs', 'list_mocks', 'get_mock', 'validate_mock', 'get_mock_url', 'preview_template', 'preview_openapi_import', 'preview_postman_import', 'peek_next_response', 'explain_match', 'get_unmatched_requests', 'get_calls', 'assert_calls'];
 
         return collect($definitions)->mapWithKeys(fn ($item, $name) => [$name => ['name' => $name, 'description' => $item[0], 'inputSchema' => $item[1],
             'outputSchema' => app(McpResultSchemas::class)->forTool($name),
-            'annotations' => ['readOnlyHint' => in_array($name, $readOnly, true), 'destructiveHint' => in_array($name, ['finish_test_run', 'update_mock', 'reset_test_run', 'apply_postman_import'], true), 'idempotentHint' => in_array($name, [...$readOnly, 'create_mock', 'apply_postman_import', 'finish_test_run'], true), 'openWorldHint' => false]]])->all();
+            'annotations' => ['readOnlyHint' => in_array($name, $readOnly, true), 'destructiveHint' => in_array($name, ['finish_test_run', 'update_mock', 'reset_test_run', 'apply_postman_import', 'apply_openapi_import'], true), 'idempotentHint' => in_array($name, [...$readOnly, 'create_mock', 'apply_postman_import', 'apply_openapi_import', 'finish_test_run'], true), 'openWorldHint' => false]]])->all();
     }
 
     public function validate(string $tool, array $input): void
@@ -82,6 +86,11 @@ final class McpToolRegistry
                 if (isset($input[$field]) && strlen($input[$field]) > config('mock.portable_config.max_bytes', 2097152)) {
                     $this->invalid($field, 'The file exceeds the configured upload limit.');
                 }
+            }
+        }
+        if (in_array($tool, ['preview_openapi_import', 'apply_openapi_import'], true)) {
+            if (isset($input['document']) && strlen($input['document']) > config('mock.portable_config.max_bytes', 2097152)) {
+                $this->invalid('document', 'The file exceeds the configured upload limit.');
             }
         }
         if ($tool === 'preview_template') {
