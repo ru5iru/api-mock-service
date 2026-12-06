@@ -20,10 +20,6 @@ final class OpenApiMapper implements ImportMapper
 
     public function map(string $json, bool $maskSecrets = false): array
     {
-        if (strlen($json) > config('mock.portable_config.max_bytes', 2097152)) {
-            throw new InvalidArgumentException('The OpenAPI document exceeds the configured upload limit.');
-        }
-
         try {
             $data = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
         } catch (JsonException $e) {
