@@ -44,6 +44,8 @@ final class McpResultSchemas
             'assert_calls' => $assertion,
             'reset_test_run' => ['run_id' => $string, 'reset' => $bool, 'state_rows_reset' => $int, 'configuration_preserved' => $bool],
             'finish_test_run' => ['run_id' => $string, 'status' => $string, 'cleanup' => $string, 'mock_count' => $int, 'total_match_count' => $int, 'finished_at' => $string],
+            'apply_openapi_import' => ['run_id' => $string, 'summary' => $generic, 'plan' => $generic, 'items' => $array($object(['mock_id' => $string, 'name' => $string, 'action' => $string, 'response_count' => $int, 'revision_reference' => $nullable('integer'), 'invocation' => $object($urls)]))],
+            'preview_openapi_import' => ['token' => $string, 'digest' => $string, 'mode' => $string, 'counts' => $generic, 'items' => $array($generic), 'errors' => $array($string), 'warnings' => $array($string), 'can_apply' => $bool],
         };
 
         return $object(['ok' => $bool, 'data' => $object($fields), 'error' => $object(['code' => ['type' => 'string', 'enum' => array_column(McpErrorCode::cases(), 'value')], 'message' => $string, 'details' => $generic], ['code', 'message']), 'correlation_id' => ['type' => 'string', 'format' => 'uuid']], ['ok', 'correlation_id']);

@@ -26,7 +26,10 @@ final class OpenApiMapper implements ImportMapper
             throw new InvalidArgumentException('The OpenAPI document is not valid JSON: '.$e->getMessage());
         }
 
-        if (! is_array($data)) {
+        // json_decode with assoc=true maps both [] and {} to PHP arrays; detect JSON
+        // arrays by checking the leading character of the trimmed input string.
+        $trimmed = ltrim($json);
+        if (! is_array($data) || (isset($trimmed[0]) && $trimmed[0] === '[')) {
             throw new InvalidArgumentException('The OpenAPI document must be a JSON object.');
         }
 
