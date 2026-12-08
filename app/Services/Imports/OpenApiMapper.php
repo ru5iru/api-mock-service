@@ -53,16 +53,19 @@ final class OpenApiMapper implements ImportMapper
         $title = $this->text($data['info']['title'] ?? '');
         $title = $title !== '' ? $title : 'OpenAPI import';
 
+        if (! array_key_exists('paths', $data)) {
+            throw new InvalidArgumentException('The OpenAPI document is missing the required "paths" field; no endpoints will be imported.');
+        }
+
+        $paths = $data['paths'];
+        if (! is_array($paths)) {
+            throw new InvalidArgumentException('The "paths" field must be a JSON object; no endpoints will be imported.');
+        }
+
         $warnings = [];
         [$baseUrl, $serverWarning] = $this->resolveServerUrl($data['servers'] ?? null);
         if ($serverWarning !== null) {
             $warnings[] = $serverWarning;
-        }
-
-        $paths = $data['paths'] ?? [];
-        if (! is_array($paths)) {
-            $paths = [];
-            $warnings[] = 'The "paths" field is missing or invalid; no endpoints will be imported.';
         }
 
         $items = [];
@@ -116,6 +119,7 @@ final class OpenApiMapper implements ImportMapper
         return [
             'type' => 'openapi',
             'title' => $title,
+            '_base_url' => $baseUrl,
             'folders' => $folders,
             'items' => $items,
             'warnings' => array_merge($warnings, $operationWarnings),
@@ -177,7 +181,7 @@ final class OpenApiMapper implements ImportMapper
             'method' => $parsed->method,
             'path' => parse_url($parsed->url, PHP_URL_PATH) ?? $pathTemplate,
             'collection' => null, // Overwritten by map() using the operation's first tag.
-            'correlation_key' => "{$method}:{$pathTemplate}",
+            'correlation_key' => strtolower($method).':'.$pathTemplate,
             'raw_curl' => $curl,
             'variant' => null,
             'excluded_query_params' => [],
@@ -475,7 +479,8 @@ final class OpenApiMapper implements ImportMapper
 
             $content = $responseObj['content'] ?? [];
             if (! is_array($content) || $content === []) {
-                // No content: produce a body-less response.
+                // No content: produce a body-less placeholder response.
+                $warnings[] = "Response {$code} has no body examples; a placeholder response body will be used.";
                 $responses[] = $this->responseItem($code, $responseHeaders, '', 'static', '');
 
                 continue;

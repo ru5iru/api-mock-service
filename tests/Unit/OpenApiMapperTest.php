@@ -16,9 +16,10 @@ class OpenApiMapperTest extends TestCase
 
     private function doc(array $overrides = []): string
     {
-        return json_encode(array_replace_recursive([
+        return json_encode(array_replace([
             'openapi' => '3.0.3',
             'info' => ['title' => 'Pet Store', 'version' => '1.0.0'],
+            'servers' => [['url' => 'https://example.com']],
             'paths' => [],
         ], $overrides), JSON_THROW_ON_ERROR);
     }
@@ -120,12 +121,12 @@ class OpenApiMapperTest extends TestCase
         $this->assertSame([], $result['warnings']);
     }
 
-    public function test_warns_on_missing_paths_field(): void
+    public function test_throws_on_missing_paths_field(): void
     {
         $doc = json_encode(['openapi' => '3.0.3', 'info' => ['title' => 'x', 'version' => '1']]);
-        $result = $this->mapper()->map($doc);
-        $this->assertNotEmpty($result['warnings']);
-        $this->assertStringContainsString('no endpoints will be imported', $result['warnings'][0]);
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageMatches('/paths/i');
+        $this->mapper()->map($doc);
     }
 
     public function test_result_has_required_keys(): void
@@ -181,7 +182,7 @@ class OpenApiMapperTest extends TestCase
 
     public function test_falls_back_when_servers_missing(): void
     {
-        $result = $this->mapper()->map($this->doc());
+        $result = $this->mapper()->map($this->doc(['servers' => null]));
         $this->assertSame('https://example.com', $result['_base_url']);
         $this->assertNotEmpty($result['warnings']);
     }
@@ -222,7 +223,7 @@ class OpenApiMapperTest extends TestCase
         $mapper = $this->mapper();
         $mapper->map($this->doc());
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessageMatches('/External \\\$ref/');
+        $this->expectExceptionMessageMatches('/External \$ref/');
         $mapper->resolveRef(['$ref' => 'https://example.com/schema.json']);
     }
 
@@ -231,7 +232,7 @@ class OpenApiMapperTest extends TestCase
         $mapper = $this->mapper();
         $mapper->map($this->doc());
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessageMatches('/External \\\$ref/');
+        $this->expectExceptionMessageMatches('/External \$ref/');
         $mapper->resolveRef(['$ref' => './other.yaml#/components/schemas/Pet']);
     }
 

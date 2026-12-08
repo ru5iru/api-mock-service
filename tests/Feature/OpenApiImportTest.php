@@ -98,7 +98,7 @@ final class OpenApiImportTest extends TestCase
         self::assertSame(2, $summary->endpointsCreated);
         self::assertSame(
             ['get:/orders', 'post:/orders'],
-            MockEndpoint::query()->orderBy('id')->pluck('external_source->correlation_key')->all()
+            MockEndpoint::query()->orderBy('id')->get()->map(fn ($e) => $e->external_source['correlation_key'])->all()
         );
     }
 

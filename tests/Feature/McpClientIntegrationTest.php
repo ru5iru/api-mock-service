@@ -51,7 +51,7 @@ final class McpClientIntegrationTest extends TestCase
             $this->ready('https://localhost:'.$tlsPort.'/up', $tls);
             foreach (['http://127.0.0.1:'.$port, 'https://localhost:'.$tlsPort] as $origin) {
                 $client = Client::web($origin.'/mcp')->withToken($token)->withProtocolVersion(ProtocolVersion::V2025_11_25);
-                self::assertCount(18, $client->tools());
+                self::assertCount(20, $client->tools());
                 self::assertSame('2025-11-25', $client->initializeResult()->protocolVersion);
                 $invoke = function (string $name, array $args) use ($client): array {
                     $result = $client->callTool($name, $args);

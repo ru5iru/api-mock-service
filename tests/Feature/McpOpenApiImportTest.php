@@ -33,8 +33,8 @@ final class McpOpenApiImportTest extends TestCase
 
     public function test_preview_returns_plan_without_any_database_writes(): void
     {
-        $before = $this->snapshot();
         $this->owner->update(['can_write' => false]);
+        $before = $this->snapshot();
         $writes = [];
         DB::listen(function (QueryExecuted $query) use (&$writes): void {
             if (preg_match('/^\s*(insert|update|delete|replace)\b/i', $query->sql)) {
