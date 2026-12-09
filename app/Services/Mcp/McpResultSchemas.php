@@ -45,6 +45,7 @@ final class McpResultSchemas
             'reset_test_run' => ['run_id' => $string, 'reset' => $bool, 'state_rows_reset' => $int, 'configuration_preserved' => $bool],
             'finish_test_run' => ['run_id' => $string, 'status' => $string, 'cleanup' => $string, 'mock_count' => $int, 'total_match_count' => $int, 'finished_at' => $string],
             'apply_openapi_import' => ['run_id' => $string, 'summary' => $generic, 'plan' => $generic, 'items' => $array($object(['mock_id' => $string, 'name' => $string, 'action' => $string, 'response_count' => $int, 'revision_reference' => $nullable('integer'), 'invocation' => $object($urls)]))],
+            'export_openapi' => ['run_id' => $string, 'mock_count' => $int, 'truncated' => $bool, 'bytes' => $int, 'document' => $generic],
             'preview_openapi_import' => ['token' => $string, 'digest' => $string, 'mode' => $string, 'counts' => $generic, 'items' => $array($generic), 'errors' => $array($string), 'warnings' => $array($string), 'can_apply' => $bool],
         };
 

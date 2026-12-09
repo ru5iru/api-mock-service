@@ -171,6 +171,100 @@
         }
     },
     {
+        "name": "export_openapi",
+        "description": "Export your owned run's mocks as an OpenAPI 3.0.3 JSON document using the dashboard exporter (path templates, parameters, tags, response examples). Read-only: nothing is stored. Secrets are redacted. At most 200 mocks; `truncated` says when more exist. Exports over the configured size limit return VALIDATION_ERROR.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "run_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "title": {
+                    "type": "string",
+                    "maxLength": 200
+                }
+            },
+            "required": [
+                "run_id"
+            ],
+            "additionalProperties": false
+        },
+        "outputSchema": {
+            "type": "object",
+            "properties": {
+                "ok": {
+                    "type": "boolean"
+                },
+                "data": {
+                    "type": "object",
+                    "properties": {
+                        "run_id": {
+                            "type": "string"
+                        },
+                        "mock_count": {
+                            "type": "integer"
+                        },
+                        "truncated": {
+                            "type": "boolean"
+                        },
+                        "bytes": {
+                            "type": "integer"
+                        },
+                        "document": {
+                            "type": "object"
+                        }
+                    },
+                    "required": []
+                },
+                "error": {
+                    "type": "object",
+                    "properties": {
+                        "code": {
+                            "type": "string",
+                            "enum": [
+                                "VALIDATION_ERROR",
+                                "AUTH_ERROR",
+                                "FORBIDDEN",
+                                "CONFLICT",
+                                "RUN_NOT_FOUND",
+                                "RUN_FINISHED",
+                                "ASSERTION_FAILED",
+                                "INCONCLUSIVE_EVIDENCE",
+                                "IDEMPOTENCY_CONFLICT",
+                                "NOT_FOUND"
+                            ]
+                        },
+                        "message": {
+                            "type": "string"
+                        },
+                        "details": {
+                            "type": "object"
+                        }
+                    },
+                    "required": [
+                        "code",
+                        "message"
+                    ]
+                },
+                "correlation_id": {
+                    "type": "string",
+                    "format": "uuid"
+                }
+            },
+            "required": [
+                "ok",
+                "correlation_id"
+            ]
+        },
+        "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false
+        }
+    },
+    {
         "name": "preview_openapi_import",
         "description": "Analyze OpenAPI 3.0.x JSON (Swagger 2.0 is not supported) within your owned run. Returns the dashboard import plan: actions and credential warnings. Default create-only. No files, preview cache, audit rows or credential timestamps are saved.",
         "inputSchema": {
