@@ -20,6 +20,7 @@ final class McpToolPermissions
         'get_mock_url' => 'read',
         'preview_template' => 'read',
         'preview_openapi_import' => 'read',
+        'export_openapi' => 'read',
         'preview_postman_import' => 'read',
         'peek_next_response' => 'read',
         'explain_match' => 'read',

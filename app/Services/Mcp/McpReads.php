@@ -39,6 +39,9 @@ final class McpReads
 
     public function execute(string $tool, array $args, McpCredential $owner, ?TestRun $run): array
     {
+        if ($tool === 'export_openapi') {
+            return app(McpOpenApiExport::class)->execute($run, $args);
+        }
         if ($tool === 'preview_openapi_import') {
             return app(McpOpenApiImport::class)->preview($run, $args);
         }

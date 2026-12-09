@@ -49,4 +49,4 @@ Dashboard: **Import / Export → Export → OpenAPI**, for all endpoints or the 
 
 ## MCP
 
-`preview_openapi_import` (`read`) and `apply_openapi_import` (`write`, requires `idempotency_key`) take the raw document text in `document` plus optional `mode` and `mask_secrets`, and behave like the Postman tools. See [MCP.md](MCP.md).
+`preview_openapi_import` (`read`) and `apply_openapi_import` (`write`, requires `idempotency_key`) take the raw document text in `document` plus optional `mode` and `mask_secrets`, and behave like the Postman tools. `export_openapi` (`read`) returns the owned run's mocks as an OpenAPI 3.0.3 `document` using the same exporter as the dashboard. It is read-only, redacts secrets, covers at most 200 mocks (`truncated` reports when more exist; `mcp.export_max_mocks` overrides the cap) and fails with `VALIDATION_ERROR` above the upload size limit. See [MCP.md](MCP.md).
