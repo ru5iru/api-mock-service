@@ -180,6 +180,39 @@ final class PostmanVariablesTest extends TestCase
         $this->get('/unknown')->assertOk()->assertContent('{{$someObscureVar}}');
     }
 
+    public function test_script_set_names_appear_in_variable_candidates(): void
+    {
+        $item = $this->item([
+            'event' => [
+                [
+                    'listen' => 'test',
+                    'script' => ['exec' => [
+                        'const data = pm.response.json();',
+                        'pm.environment.set("extractedVar", data.token);',
+                        'pm.globals.set("globalToken", data.global);',
+                    ]],
+                ],
+                [
+                    'listen' => 'prerequest',
+                    'script' => ['exec' => [
+                        'pm.environment.set("preVar", "value");',
+                    ]],
+                ],
+            ],
+        ]);
+        $mapped = app(PostmanMapper::class)->map($this->document([$item]));
+        $candidates = collect($mapped['variable_candidates'])->keyBy('name');
+
+        self::assertArrayHasKey('extractedVar', $candidates, 'pm.environment.set name should be a candidate');
+        self::assertContains('Test script', $candidates['extractedVar']['sources']);
+
+        self::assertArrayHasKey('globalToken', $candidates, 'pm.globals.set name should be a candidate');
+        self::assertContains('Test script', $candidates['globalToken']['sources']);
+
+        self::assertArrayHasKey('preVar', $candidates, 'pre-request pm.environment.set name should be a candidate');
+        self::assertContains('Pre-request script', $candidates['preVar']['sources']);
+    }
+
     public function test_provenance_and_rewritten_templates_survive_native_round_trip(): void
     {
         $service = app(MappedImportService::class);

@@ -82,9 +82,12 @@ final class PostmanImportTest extends TestCase
         self::assertStringContainsString('Pre-request script present (2 lines); not imported or executed', $warnings);
         self::assertStringContainsString('Test script present (1 lines)', $warnings);
         self::assertStringContainsString('Body contains Postman variables', $warnings);
-        self::assertStringNotContainsString('MUST_NEVER_RUN', json_encode($mapped));
+        // Source is captured display-only in the scripts field, not leaked into curl or config.
+        self::assertStringContainsString('MUST_NEVER_RUN', $mapped['items'][0]['scripts'][0]['source']);
         $this->import($json);
         $endpoint = MockEndpoint::query()->sole();
+        self::assertStringNotContainsString('MUST_NEVER_RUN', $endpoint->normalized_curl);
+        self::assertStringNotContainsString('MUST_NEVER_RUN', json_encode($endpoint->external_source));
         self::assertSame($body, app(CurlParser::class)->parse($endpoint->raw_curl)->body);
         self::assertStringContainsString($body, $endpoint->normalized_curl);
     }

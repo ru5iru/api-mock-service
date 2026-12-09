@@ -12,7 +12,7 @@ use App\Services\Response\ResponseHeaderPolicy;
 use InvalidArgumentException;
 use JsonException;
 
-/** Postman data is parsed only. Scripts and exported file paths are never executed or read. */
+/** Postman data is parsed only. Scripts are analysed for display and variable extraction; never executed. */
 final readonly class PostmanMapper implements ImportMapper
 {
     public function __construct(private CurlFormatter $formatter, private CurlParser $parser, private CurlHasher $hasher, private RequestCredentialPolicy $credentials, private RequestUrl $urls, private array $variableOptions = []) {}
@@ -90,7 +90,15 @@ final readonly class PostmanMapper implements ImportMapper
                     $effectiveEvents = $entry['event'] ?? $request['event'] ?? $events;
                     $variables->observe($scope, implode(' / ', $path).'/'.$name, json_encode([array_intersect_key($request, array_flip(['url', 'header', 'body'])), array_map(static fn ($example): array => is_array($example) ? array_intersect_key($example, array_flip(['body', 'header'])) : [], $this->list($entry['response'] ?? [], 'Saved responses')), $request['auth'] ?? $auth], JSON_THROW_ON_ERROR));
                     $mapped = $this->request($request, $request['auth'] ?? $auth, $warnings, $maskSecrets, implode(' / ', $path).'/'.$name);
-                    $this->scripts($effectiveEvents, $warnings);
+                    $scripts = app(PostmanScriptAnalyzer::class)->analyze($this->list($effectiveEvents, 'Events'));
+                    foreach ($scripts as $script) {
+                        $type = $script['type'] === 'prerequest' ? 'Pre-request' : 'Test';
+                        $warnings[] = $type.' script present ('.$script['line_count'].' lines); not imported or executed.';
+                        if ($script['set_names'] !== []) {
+                            $scriptScope = array_fill_keys($script['set_names'], null);
+                            $variables->observe($scriptScope, $type.' script');
+                        }
+                    }
                     $examples = [];
                     foreach ($this->list($entry['response'] ?? [], 'Saved responses') as $example) {
                         if (! is_array($example)) {
@@ -164,7 +172,7 @@ final readonly class PostmanMapper implements ImportMapper
                         throw new InvalidArgumentException('A flattened folder path exceeds the 255-byte Collection name limit. Shorten folder names.');
                     }
                     $key = implode(' / ', $path).'/'.$name.'|'.$mapped['method'].'|'.$mapped['path'];
-                    $items[] = [...$mapped, 'name' => $this->label($name), 'collection' => $collection, 'correlation_key' => $key, 'responses' => $examples, 'warnings' => array_values(array_unique($warnings))];
+                    $items[] = [...$mapped, 'name' => $this->label($name), 'collection' => $collection, 'correlation_key' => $key, 'responses' => $examples, 'warnings' => array_values(array_unique($warnings)), 'scripts' => $scripts];
                     $responses += count($examples);
                     if (count($items) > config('mock.portable_config.max_endpoints', 500) || $responses > config('mock.portable_config.max_responses', 5000)) {
                         throw new InvalidArgumentException('The collection exceeds the configured endpoint or response import limit.');
@@ -480,22 +488,6 @@ final readonly class PostmanMapper implements ImportMapper
         }
 
         return $result;
-    }
-
-    private function scripts(mixed $events, array &$warnings): void
-    {
-        foreach ($this->list($events, 'Events') as $event) {
-            if (! is_array($event)) {
-                throw new InvalidArgumentException('Events must be objects.');
-            }
-            $exec = $event['script']['exec'] ?? [];
-            $lines = is_array($exec) ? $exec : explode("\n", $this->text($exec));
-            if (trim(implode("\n", array_map($this->text(...), $lines))) === '') {
-                continue;
-            }
-            $type = ($event['listen'] ?? '') === 'prerequest' ? 'Pre-request' : 'Test';
-            $warnings[] = $type.' script present ('.count($lines).' lines); not imported or executed.';
-        }
     }
 
     private function variable(string $value): bool

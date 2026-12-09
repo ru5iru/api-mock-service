@@ -76,6 +76,15 @@
             <div class="transfer-export-options">
             <div class="card-heading tight"><h2>Export options</h2><span class="ui-badge">JSON</span></div>
             <div class="transfer-options-content">
+
+            <div class="segmented-control" role="group" aria-label="Export format">
+                <button type="button" wire:click="selectExportFormat('native')" aria-pressed="{{ $exportFormat === 'native' ? 'true' : 'false' }}">Native</button>
+                <button type="button" wire:click="selectExportFormat('openapi')" aria-pressed="{{ $exportFormat === 'openapi' ? 'true' : 'false' }}">OpenAPI</button>
+            </div>
+
+            @if ($exportFormat === 'openapi')
+                <p class="transfer-format-note">Exports paths and mock responses as an OpenAPI 3.0.3 document. Import this file into API clients, documentation tools, or any OpenAPI-compatible tool.</p>
+            @else
             <label class="toggle-row transfer-toggle">
                 <span>
                     <strong>Redact request secrets</strong>
@@ -107,14 +116,23 @@
                     <span>I understand this export may contain credentials.</span>
                 </label>
             @endif
+            @endif
             @error('redactSecrets') <p class="field-error" data-error-for="{{ 'redactSecrets' }}">{{ $message }}</p> @enderror
             @error('export') <p class="field-error" data-error-for="{{ 'export' }}">{{ $message }}</p> @enderror
 
+            @if ($exportFormat === 'openapi')
+            <div class="export-facts">
+                <div><strong>Included</strong><span>Paths, operations, request bodies, and mock response examples</span></div>
+                <div><strong>Not included</strong><span>Mock rules, environment overrides, and application credentials</span></div>
+                <div><strong>Filename</strong><code>openapi-export-{{ now()->utc()->format('Ymd') }}.json</code></div>
+            </div>
+            @else
             <div class="export-facts">
                 <div><strong>Included</strong><span>Endpoints, responses, collections, tags, environments, and non-secret variables</span></div>
                 <div><strong>Not included</strong><span>Request logs and application credentials</span></div>
                 <div><strong>Filename</strong><code>mockdeck-export-{{ now()->utc()->format('Ymd') }}.json</code></div>
             </div>
+            @endif
 
             <div class="form-actions transfer-actions">
                 <span class="disabled-tooltip" title="{{ $selectedEndpointUuids === [] ? 'Select at least one endpoint to enable this export.' : '' }}">
@@ -141,10 +159,11 @@
             <div class="segmented-control" role="group" aria-label="Import format">
                 <button type="button" wire:click="selectFormat('native')" aria-pressed="{{ $format === 'native' ? 'true' : 'false' }}">Native</button>
                 <button type="button" wire:click="selectFormat('postman')" aria-pressed="{{ $format === 'postman' ? 'true' : 'false' }}">Postman</button>
+                <button type="button" wire:click="selectFormat('openapi')" aria-pressed="{{ $format === 'openapi' ? 'true' : 'false' }}">OpenAPI</button>
             </div>
             <form wire:submit="preview">
                 <div class="field">
-                    <label for="config-file">{{ $format === 'postman' ? 'Postman Collection v2.1 JSON file' : 'MockDeck JSON file' }}</label>
+                    <label for="config-file">{{ $format === 'postman' ? 'Postman Collection v2.1 JSON file' : ($format === 'openapi' ? 'OpenAPI 3.0 JSON file' : 'MockDeck JSON file') }}</label>
                     <label class="file-dropzone {{ $configFile ? 'has-file' : '' }}" data-dropzone for="config-file">
                         <input class="sr-only" id="config-file" type="file" wire:model="configFile" accept=".json,application/json,application/vnd.mockdeck.config+json">
                         <span class="dropzone-icon" aria-hidden="true">⇧</span>
@@ -184,13 +203,13 @@
                         <label class="radio-option">
                             <x-radio name="import-mode" value="{{ $importMode->value }}" :checked="$mode === $importMode->value" wire:model.live="mode" />
                             <span>
-                                <strong>{{ $format === 'postman' ? match ($importMode->value) { 'upsert' => 'Update matching', 'clone' => 'Clone', default => 'Create only' } : $importMode->label() }}</strong>
+                                <strong>{{ in_array($format, ['postman', 'openapi']) ? match ($importMode->value) { 'upsert' => 'Update matching', 'clone' => 'Clone', default => 'Create only' } : $importMode->label() }}</strong>
                                 @if ($importMode->value === 'create-only')
                                     <x-badge variant="success">Safe default</x-badge>
-                                    <small>{{ $format === 'postman' ? 'Skips requests with an existing correlation key.' : 'Stops without writing when an endpoint UUID already exists.' }}</small>
+                                    <small>{{ in_array($format, ['postman', 'openapi']) ? 'Skips operations with an existing correlation key.' : 'Stops without writing when an endpoint UUID already exists.' }}</small>
                                 @elseif ($importMode->value === 'upsert')
                                     <x-badge variant="warning"><span aria-hidden="true">!</span> Overwrites matching endpoints &amp; responses</x-badge>
-                                    <small>{{ $format === 'postman' ? 'Matches by folder, item name, method and path; replaces saved response pools.' : 'Updates records that have the same portable UUID.' }}</small>
+                                    <small>{{ $format === 'postman' ? 'Matches by folder, item name, method and path; replaces saved response pools.' : ($format === 'openapi' ? 'Matches by method and path correlation key; replaces saved response pools.' : 'Updates records that have the same portable UUID.') }}</small>
                                 @else
                                     <small>Generates new UUIDs so imported records remain separate.</small>
                                 @endif
@@ -289,6 +308,15 @@
                     <p class="info-note">Detected credentials are masked as REPLACE_ME in this import.</p>
                 @endif
             @endif
+            @if (($plan['metadata']['format'] ?? '') === 'openapi')
+                <p><strong>{{ $plan['metadata']['title'] }}</strong> · {{ $plan['metadata']['request_count'] }} {{ Str::plural('operation', $plan['metadata']['request_count']) }} · {{ $plan['metadata']['folder_count'] }} {{ Str::plural('tag', $plan['metadata']['folder_count']) }} · {{ $plan['metadata']['warning_count'] }} {{ Str::plural('warning', $plan['metadata']['warning_count']) }}</p>
+                @if (($plan['warnings'] ?? []) !== [])
+                    <details class="normalized-details" data-disclosure wire:ignore.self wire:key="openapi-warnings" open>
+                        <summary><x-disclosure-chevron />{{ count($plan['warnings']) }} {{ Str::plural('warning', count($plan['warnings'])) }} from OpenAPI document</summary>
+                        <ul>@foreach ($plan['warnings'] as $warning)<li>{{ $warning }}</li>@endforeach</ul>
+                    </details>
+                @endif
+            @endif
             <dl class="summary-grid import-summary-grid">
                 <div><dt>New</dt><dd>{{ $plan['counts']['creates'] ?? 0 }}</dd></div>
                 <div><dt>Updated</dt><dd>{{ $plan['counts']['updates'] ?? 0 }}</dd></div>
@@ -314,7 +342,7 @@
                 </div>
             @endif
 
-            @if ($plan['warnings'] !== [])
+            @if ($plan['warnings'] !== [] && ($plan['metadata']['format'] ?? '') !== 'openapi')
                 <div class="validation-panel warning-panel">
                     <strong>Review these warnings</strong>
                     <ul>@foreach ($plan['warnings'] as $warning)<li>{{ $warning }}</li>@endforeach</ul>
@@ -359,6 +387,16 @@
                                                 <ul>@foreach ($item['warnings'] as $warning)<li>{{ $warning }}</li>@endforeach</ul>
                                             </details>
                                         </td></tr>
+                                    @endif
+                                    @if (($item['scripts'] ?? []) !== [])
+                                        @foreach ($item['scripts'] as $scriptIndex => $script)
+                                            <tr><td colspan="4">
+                                                <details class="normalized-details" data-disclosure wire:ignore.self wire:key="postman-script-{{ $loop->parent->index }}-{{ $scriptIndex }}">
+                                                    <summary><x-disclosure-chevron />{{ $script['type'] === 'prerequest' ? 'Pre-request' : 'Test' }} script · {{ $script['line_count'] }} {{ Str::plural('line', $script['line_count']) }}@if ($script['set_names'] !== []) · sets {{ implode(', ', $script['set_names']) }}@endif</summary>
+                                                    <pre class="script-source">{{ $script['source'] }}</pre>
+                                                </details>
+                                            </td></tr>
+                                        @endforeach
                                     @endif
                                 @endforeach
                             </tbody>

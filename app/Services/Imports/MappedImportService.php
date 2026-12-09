@@ -231,6 +231,7 @@ final readonly class MappedImportService
                 'uuid' => $existing?->uuid ?? '', 'name' => $item['name'], 'method' => $item['method'], 'path' => $item['path'],
                 'variant' => $item['variant'], 'collection' => $item['collection'], 'response_count' => count($item['responses']),
                 'variable_fields' => $item['variable_provenance'] ?? [],
+                'scripts' => $item['scripts'] ?? [],
                 'action' => $action, 'warnings' => $warnings,
                 'changes' => $action === 'update' ? $this->previewChanges($existing, $item) : [],
                 'response_pool_policy' => 'Replace saved examples by position; omitted responses are deleted. Existing callbacks, faults and rules are reset.',

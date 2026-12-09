@@ -17,7 +17,7 @@ final class McpSchemaReferenceTest extends TestCase
         sort($permissions);
         sort($names);
         self::assertSame($permissions, $names);
-        self::assertCount(18, $tools);
+        self::assertCount(20, $tools);
         self::assertSame('read', McpToolPermissions::REQUIRED['preview_postman_import']);
         self::assertSame('write', McpToolPermissions::REQUIRED['apply_postman_import']);
         self::assertTrue($tools['preview_postman_import']['annotations']['readOnlyHint']);
