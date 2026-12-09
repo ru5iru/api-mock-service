@@ -373,7 +373,35 @@ class OpenApiMapperTest extends TestCase
         $result = $this->mapper()->map($doc);
         $item = $result['items'][0];
         $this->assertTrue($item['path_pattern_enabled']);
-        $this->assertStringContainsString('123', $item['raw_curl']);
+        // A whole-segment parameter stays a {name} wildcard; the example value is not baked into the URL.
+        $this->assertStringContainsString('/pets/{petId}', $item['raw_curl']);
+        $this->assertStringNotContainsString('123', $item['raw_curl']);
+    }
+
+    public function test_partial_segment_and_hyphenated_parameters_fall_back_to_literal_examples(): void
+    {
+        $doc = json_encode([
+            'openapi' => '3.0.3',
+            'info' => ['title' => 'x', 'version' => '1'],
+            'servers' => [['url' => 'https://api.example.com']],
+            'paths' => [
+                '/files/{name}.json' => ['get' => [
+                    'parameters' => [['name' => 'name', 'in' => 'path', 'required' => true, 'example' => 'report']],
+                    'responses' => ['200' => ['description' => 'ok']],
+                ]],
+                '/orgs/{org-id}/members/{id}' => ['get' => [
+                    'parameters' => [['name' => 'org-id', 'in' => 'path', 'required' => true, 'example' => 'acme']],
+                    'responses' => ['200' => ['description' => 'ok']],
+                ]],
+            ],
+        ]);
+        $items = $this->mapper()->map($doc)['items'];
+
+        $this->assertFalse($items[0]['path_pattern_enabled']);
+        $this->assertStringContainsString('/files/report.json', $items[0]['raw_curl']);
+        // Only the valid whole-segment {id} stays a wildcard; {org-id} is replaced by its example.
+        $this->assertTrue($items[1]['path_pattern_enabled']);
+        $this->assertStringContainsString('/orgs/acme/members/{id}', $items[1]['raw_curl']);
     }
 
     // --- query parameters ---

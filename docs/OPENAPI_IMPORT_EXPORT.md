@@ -13,7 +13,7 @@ Dashboard: **Import / Export → Import → OpenAPI**, choose a `.json` file, re
 | Each `paths` operation | One endpoint (name from `operationId`, else summary, else `METHOD /path`) |
 | First tag | Collection (untagged operations use the spec `info.title`) |
 | `servers[0].url` | Request origin; `{variables}` use their `default`, unresolved ones become `example`, trailing slash stripped |
-| Path parameters (`{id}`) | Path-parameter matching is enabled (with a warning) and the example or schema default is substituted; with neither, the parameter name is used |
+| Path parameters (`{id}`) | A whole-segment `{name}` (letters, digits, underscores) stays a wildcard segment, so `/users/{id}` matches any id, and path-parameter matching is enabled. Partial segments (`/files/{name}.json`), names with hyphens and repeated names cannot be wildcards: they are replaced by the example (or the parameter name) and match that literal path, with a warning |
 | Query / header parameters | Added to the request using the example or schema default, else the parameter name |
 | Path-level `parameters` | Inherited by every operation; an operation parameter with the same `in` + `name` overrides it |
 | JSON `requestBody` example | Request body |
@@ -42,7 +42,7 @@ Dashboard: **Import / Export → Export → OpenAPI**, for all endpoints or the 
 
 - Endpoints on the same path are grouped under one path item, one operation per method.
 - `servers` comes from the endpoints' scheme, host and port; the path stays on the `paths` key.
-- Path-parameter endpoints are exported with a `{name}` path template and matching `parameters`.
+- Path-parameter endpoints are exported with a `{name}` path template and matching `parameters`, so an import followed by an export keeps `/users/{id}`.
 - Operation `summary` and `operationId` come from the endpoint name; the collection becomes the tag.
 - Saved responses become `responses` examples: JSON bodies are decoded, other types stay strings. `external_label` is the example key; unlabeled responses get `example_<status>_<n>`. Empty bodies are skipped, and an endpoint with no responses gets a placeholder `200`.
 - Runtime state, credentials and response-selection rules are not part of the OpenAPI output; use the native format for a lossless backup.
