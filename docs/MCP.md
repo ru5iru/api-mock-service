@@ -1,6 +1,6 @@
 # MockDeck MCP
 
-Phase 3 exposes a local Streamable HTTP server at **`/mcp`** with 18 tools: the original 14 P0 tools plus `peek_next_response`, `preview_template`, `preview_postman_import` and `apply_postman_import`. It builds on Phase 1’s shared services/independent credentials and Phase 2’s two-way request isolation. No external MCP hosting, identity service or agent service is required by MockDeck. Ordinary dashboard requests and verification tokens retain their existing behavior.
+Phase 3 exposes a local Streamable HTTP server at **`/mcp`** with 20 tools: the original 14 P0 tools plus `peek_next_response`, `preview_template`, `preview_postman_import`, `apply_postman_import`, `preview_openapi_import` and `apply_openapi_import`. It builds on Phase 1’s shared services/independent credentials and Phase 2’s two-way request isolation. No external MCP hosting, identity service or agent service is required by MockDeck. Ordinary dashboard requests and verification tokens retain their existing behavior.
 
 ## Behavior baseline
 
@@ -46,8 +46,8 @@ Each credential stores `name`, unique SHA-256 `token_hash`, `can_read`, `can_wri
 
 | Category / tool | Required permission |
 |---|---|
-| `start_test_run`, `create_mock`, `update_mock`, `apply_postman_import` | `write` |
-| `list_test_runs`, `list_mocks`, `get_mock`, `validate_mock`, `get_mock_url`, `preview_template`, `preview_postman_import`, `peek_next_response`, `explain_match` | `read` |
+| `start_test_run`, `create_mock`, `update_mock`, `apply_postman_import`, `apply_openapi_import` | `write` |
+| `list_test_runs`, `list_mocks`, `get_mock`, `validate_mock`, `get_mock_url`, `preview_template`, `preview_postman_import`, `preview_openapi_import`, `peek_next_response`, `explain_match` | `read` |
 | `get_unmatched_requests`, `get_calls`, `assert_calls` | `verify` |
 | `reset_test_run` | `cleanup` |
 | `finish_test_run`, including its delete option | `cleanup` |
@@ -212,6 +212,8 @@ Every success is `{ "ok": true, "data": {...}, "correlation_id": "UUID" }`. Fail
 | `peek_next_response` | `{"run_id":"RUN","mock_id":"MOCK"}` | Sequence: redacted configured `response`, zero-based `sequence_position`, one-based `next_position` / `position_label`, `response_count`, `reason`; other modes: `applicable: false` |
 | `preview_postman_import` | `{"run_id":"RUN","collection":"RAW JSON","environment":"OPTIONAL RAW JSON","mode":"create-only"}` | dashboard-shaped run-scoped plan; no persistence |
 | `apply_postman_import` | `{"run_id":"RUN","collection":"RAW JSON","idempotency_key":"import-1"}` | summary, applied plan, changed mock IDs, history references and both invocation forms |
+| `preview_openapi_import` | `{"run_id":"RUN","document":"RAW OPENAPI 3.0 JSON","mode":"create-only"}` | dashboard-shaped run-scoped plan; no persistence; Swagger 2.0 is rejected |
+| `apply_openapi_import` | `{"run_id":"RUN","document":"RAW OPENAPI 3.0 JSON","idempotency_key":"openapi-1"}` | summary, applied plan, changed mock IDs, history references and both invocation forms |
 | `preview_template` | `{"run_id":"RUN","template":"{\"id\":\"$string.uuid\"}","locale":"en","seed":42}` | rendered typed `output`, `bytes`, `render_ms`, dashboard-shaped `issues`, `synthetic_context`, `sample_notice`; requires only `read` and persists no preview/configuration/auth-audit metadata |
 | `explain_match` | `{"run_id":"RUN","curl":"curl http://localhost/cart?x=wrong"}` or `{"run_id":"RUN","log_entry_id":"LOG_UUID"}` | `selected`, bounded ranked `candidates`, per-field differences/exclusions without values, candidate-window completeness |
 | `get_unmatched_requests` | `{"run_id":"RUN","page":1,"per_page":20}` | retained stable IDs/time/completeness/request metadata, `window` capacity/TTL/truncation limits |

@@ -320,7 +320,7 @@ Documentation map:
 
 - [User guide](docs/USER_GUIDE.md) — every implemented feature and operator workflow
 - [Configuration import/export](docs/CONFIG_IMPORT_EXPORT.md) — format, conflict, security, HTTP, and CLI contract
-- [MCP server and tools](docs/MCP.md) — local Streamable HTTP, scoped test runs, 18 agent tools (including sequence/template previews and run-scoped Postman imports), independent credentials and evidence-aware assertions
+- [MCP server and tools](docs/MCP.md) — local Streamable HTTP, scoped test runs, 20 agent tools (including sequence/template previews and run-scoped Postman and OpenAPI imports), independent credentials and evidence-aware assertions
 - [Verification API](docs/VERIFICATION_API.md) — CI token authentication, counts, assertions and runtime resets
 - [Validation guide](docs/VALIDATION.md) — automated checks and manual smoke scenarios
 - [Architecture guide](docs/ARCHITECTURE.md) — matching, templates, persistence, and extension boundaries
@@ -340,8 +340,8 @@ Read the architecture guide before changing canonicalization, matching, response
 - Responses support weighted, sequence and rule selection, plus optional primary-response faults; scenario scripting remains outside this release.
 - Response templates produce JSON and support request/path/environment context in the JSON editor.
 - Builder is a lossless subset of the JSON template language and disables itself for unsupported structures.
-- OpenAPI generation and recording/proxying remain planned. Verification uses exact counters and a bounded digest window for conditional assertions.
-- Native JSON import/export and Postman Collection v2.1 import are implemented; OpenAPI, WireMock, Mockoon and Hoverfly adapters remain planned.
+- Recording/proxying remains planned. Verification uses exact counters and a bounded digest window for conditional assertions.
+- Native JSON import/export, Postman Collection v2.1 import and OpenAPI 3.0 import/export are implemented; WireMock, Mockoon and Hoverfly adapters remain planned.
 
 ## Framework references
 
@@ -358,6 +358,7 @@ The [Verification API](docs/VERIFICATION_API.md) authenticates with a separate h
 
 Native format **1.5** contains both tracks' configuration fields. Runtime counters/digests and token hashes are excluded; old configurations preserve their previous behavior.
 
+- [OpenAPI 3.0 import and export](docs/OPENAPI_IMPORT_EXPORT.md) — operations to mocks, local `$ref`, correlation-based updates, OpenAPI 3.0.3 export.
 - [Postman Collection v2.1 import](docs/POSTMAN_IMPORT.md) — flattened folders, variable exclusions, examples and correlation-based updates.
 
 ## License
