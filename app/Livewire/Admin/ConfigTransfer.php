@@ -11,6 +11,8 @@ use App\Services\Config\ConfigImporter;
 use App\Services\Config\ImportMode;
 use App\Services\Environments\EnvironmentContext;
 use App\Services\Imports\MappedImportService;
+use App\Services\Imports\OpenApiExporter;
+use App\Services\Imports\OpenApiMapper;
 use App\Services\Imports\PostmanMapper;
 use App\Services\Revisions\RevisionManager;
 use Illuminate\Contracts\View\View;
@@ -45,6 +47,8 @@ final class ConfigTransfer extends Component
     public string $exportCollectionId = '';
 
     public string $exportEnvironmentId = '';
+
+    public string $exportFormat = 'native';
 
     public ?TemporaryUploadedFile $configFile = null;
 
@@ -94,7 +98,7 @@ final class ConfigTransfer extends Component
 
     public function selectFormat(string $format): void
     {
-        if (! in_array($format, ['native', 'postman'], true)) {
+        if (! in_array($format, ['native', 'postman', 'openapi'], true)) {
             return;
         }
         $this->format = $format;
@@ -103,6 +107,15 @@ final class ConfigTransfer extends Component
         $this->environmentFile = null;
         $this->variableMode = 'exclude';
         $this->variableFieldOverrides = [];
+    }
+
+    public function selectExportFormat(string $format): void
+    {
+        if (! in_array($format, ['native', 'openapi'], true)) {
+            return;
+        }
+        $this->exportFormat = $format;
+        $this->resetErrorBag('export');
     }
 
     public function updatedEnvironmentFile(): void
@@ -200,7 +213,7 @@ final class ConfigTransfer extends Component
 
         $json = file_get_contents($this->configFile->getRealPath());
         try {
-            json_decode((string) $json, true, $this->format === 'postman' ? 2048 : 64, JSON_THROW_ON_ERROR);
+            json_decode((string) $json, true, in_array($this->format, ['postman', 'openapi'], true) ? 512 : 64, JSON_THROW_ON_ERROR);
         } catch (JsonException $exception) {
             $this->addError('configFile', 'This file is not valid JSON: '.$exception->getMessage());
         }
@@ -225,6 +238,10 @@ final class ConfigTransfer extends Component
 
     public function exportAll(ConfigExporter $exporter): ?StreamedResponse
     {
+        if ($this->exportFormat === 'openapi') {
+            return $this->downloadOpenApi(null);
+        }
+
         return $this->download($exporter, null);
     }
 
@@ -236,6 +253,10 @@ final class ConfigTransfer extends Component
             return null;
         }
 
+        if ($this->exportFormat === 'openapi') {
+            return $this->downloadOpenApi($this->selectedEndpointUuids);
+        }
+
         return $this->download($exporter, $this->selectedEndpointUuids);
     }
 
@@ -244,7 +265,7 @@ final class ConfigTransfer extends Component
         $this->validate([
             'configFile' => ['required', 'file', 'max:'.(int) ceil(config('mock.portable_config.max_bytes', 2097152) / 1024)],
             'mode' => ['required', 'in:create-only,upsert,clone'],
-            'format' => ['required', 'in:native,postman'],
+            'format' => ['required', 'in:native,postman,openapi'],
             'replaceResponses' => ['boolean'],
             'variableMode' => ['in:exclude,resolve'],
             'variableEnvironmentId' => ['nullable', 'exists:environments,id'],
@@ -277,9 +298,11 @@ final class ConfigTransfer extends Component
             }
         }
         $variableOptions = ['mode' => $this->variableMode, 'field_overrides' => $this->variableFieldOverrides, 'environment_file_values' => $environmentValues, 'environment_values' => $this->variableEnvironmentId !== '' ? app(EnvironmentContext::class)->variables(Environment::findOrFail($this->variableEnvironmentId)) : []];
-        $this->plan = ($this->format === 'postman'
-            ? app(MappedImportService::class)->preview(app(PostmanMapper::class)->withVariableOptions($variableOptions), $json, ImportMode::from($this->mode), $this->maskImportedSecrets)
-            : $importer->preview($json, ImportMode::from($this->mode), $this->replaceResponses))->toArray();
+        $this->plan = (match ($this->format) {
+            'postman' => app(MappedImportService::class)->preview(app(PostmanMapper::class)->withVariableOptions($variableOptions), $json, ImportMode::from($this->mode), $this->maskImportedSecrets),
+            'openapi' => app(MappedImportService::class)->preview(app(OpenApiMapper::class), $json, ImportMode::from($this->mode)),
+            default => $importer->preview($json, ImportMode::from($this->mode), $this->replaceResponses),
+        })->toArray();
         foreach ($this->plan['metadata']['variable_candidates'] ?? [] as $candidate) {
             $id = hash('sha256', $candidate['name']);
             $this->variableSecretChoices[$id] ??= $candidate['is_secret'];
@@ -311,7 +334,8 @@ final class ConfigTransfer extends Component
         )));
 
         try {
-            $this->summary = (($this->plan['metadata']['format'] ?? 'native') === 'postman'
+            $isMappedFormat = in_array($this->plan['metadata']['format'] ?? 'native', ['postman', 'openapi'], true);
+            $this->summary = ($isMappedFormat
                 ? app(MappedImportService::class)->apply((string) $this->plan['token'], (string) $this->plan['digest'])
                 : $importer->apply((string) $this->plan['token'], (string) $this->plan['digest'], $this->acknowledgeWarnings))->toArray();
         } catch (InvalidArgumentException $exception) {
@@ -320,7 +344,7 @@ final class ConfigTransfer extends Component
             return;
         }
 
-        if ($mode === ImportMode::Clone->value || ($this->plan['metadata']['format'] ?? 'native') === 'postman') {
+        if ($mode === ImportMode::Clone->value || in_array($this->plan['metadata']['format'] ?? 'native', ['postman', 'openapi'], true)) {
             $this->importedEndpointUuids = array_values(array_unique([...$this->importedEndpointUuids, ...MockEndpoint::query()->where('id', '>', $lastEndpointId)->pluck('uuid')->all()]));
         }
 
@@ -363,6 +387,40 @@ final class ConfigTransfer extends Component
             'environments' => Environment::query()->orderByDesc('is_default')->orderBy('name')->get(),
             'undoItems' => $this->undoItems(),
         ]);
+    }
+
+    /** @param list<string>|null $endpointUuids */
+    private function downloadOpenApi(?array $endpointUuids): ?StreamedResponse
+    {
+        $this->resetErrorBag('selectedEndpointUuids');
+
+        if ($this->exportScope === 'collection' && $this->exportCollectionId === '') {
+            $this->addError('export', 'Choose a collection before exporting this scope.');
+
+            return null;
+        }
+        if ($this->exportScope === 'environment' && $this->exportEnvironmentId === '') {
+            $this->addError('export', 'Choose an environment before exporting this scope.');
+
+            return null;
+        }
+
+        $endpoints = $this->exportQuery()
+            ->with(['responses', 'collection'])
+            ->when($endpointUuids !== null, fn (Builder $query) => $query->whereIn('uuid', $endpointUuids))
+            ->get();
+
+        $document = app(OpenApiExporter::class)->export($endpoints);
+        $json = json_encode($document, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        $filename = 'openapi-export-'.now()->utc()->format('Ymd').'.json';
+
+        return response()->streamDownload(
+            static function () use ($json): void {
+                echo $json;
+            },
+            $filename,
+            ['Content-Type' => 'application/json; charset=UTF-8'],
+        );
     }
 
     /** @param list<string>|null $endpointUuids */

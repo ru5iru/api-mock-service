@@ -4,6 +4,19 @@ All notable changes to MockDeck are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **MCP `export_openapi`** — read-only, run-scoped export of an agent's mocks as an OpenAPI 3.0.3 document (redacted, capped at 200 mocks and the upload size limit). Tool count is now 21.
+
+### Fixed
+
+- **OpenAPI import** — whole-segment path parameters (`/users/{id}`) are now kept as wildcard segments. They were replaced by their example value, so imported mocks only matched that one id. Partial-segment or hyphenated parameters still fall back to a literal example, with a warning.
+
+### Added
+
+- **OpenAPI 3.0 import/export** — import OpenAPI 3.0.x JSON as mocks (local `$ref`, path/query/header parameters, request and response examples, tag collections, correlation-key update/clone modes) and export mocks as an OpenAPI 3.0.3 document, from the dashboard Import / Export page.
+- **MCP** — `preview_openapi_import` (`read`) and `apply_openapi_import` (`write`, idempotent), bringing the tool count to 20.
+
 ## [1.0.0] - 2026-12-02
 
 ### Added

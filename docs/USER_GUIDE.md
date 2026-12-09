@@ -537,7 +537,7 @@ See [VALIDATION.md](VALIDATION.md) for complete automated and manual release che
 - Response selection supports weighted random, environment-scoped sequences, and request conditions. Scenario scripting remains outside this wave.
 - Response templates serve JSON only; request-context interpolation is supported in the JSON editor.
 - Builder is intentionally a lossless subset of the JSON template language.
-- OpenAPI generation/import, recording/proxying, and further third-party format adapters remain planned. Verification assertions operate independently of request-log retention; filtered assertions can be indeterminate when bounded call data is insufficient.
+- Recording/proxying and further third-party format adapters (WireMock, Mockoon, Hoverfly) remain planned. OpenAPI 3.0 import/export is described in [OpenAPI import and export](OPENAPI_IMPORT_EXPORT.md). Verification assertions operate independently of request-log retention; filtered assertions can be indeterminate when bounded call data is insufficient.
 
 For implementation boundaries, read [ARCHITECTURE.md](ARCHITECTURE.md). For UI changes, read [UI_GUIDE.md](UI_GUIDE.md).
 
