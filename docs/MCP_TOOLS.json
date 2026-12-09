@@ -172,7 +172,7 @@
     },
     {
         "name": "preview_openapi_import",
-        "description": "Analyze OpenAPI 3.0 or Swagger 2.0 JSON within your owned run. Returns the dashboard import plan: actions and credential warnings. Default create-only. No files, preview cache, audit rows or credential timestamps are saved.",
+        "description": "Analyze OpenAPI 3.0.x JSON (Swagger 2.0 is not supported) within your owned run. Returns the dashboard import plan: actions and credential warnings. Default create-only. No files, preview cache, audit rows or credential timestamps are saved.",
         "inputSchema": {
             "type": "object",
             "properties": {
