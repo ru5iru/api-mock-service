@@ -4,6 +4,11 @@ All notable changes to MockDeck are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **OpenAPI 3.0 import/export** — import OpenAPI 3.0.x JSON as mocks (local `$ref`, path/query/header parameters, request and response examples, tag collections, correlation-key update/clone modes) and export mocks as an OpenAPI 3.0.3 document, from the dashboard Import / Export page.
+- **MCP** — `preview_openapi_import` (`read`) and `apply_openapi_import` (`write`, idempotent), bringing the tool count to 20.
+
 ## [1.0.0] - 2026-12-02
 
 ### Added
