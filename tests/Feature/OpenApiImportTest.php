@@ -9,8 +9,10 @@ use App\Models\Revision;
 use App\Services\Config\ImportMode;
 use App\Services\Config\ImportSummary;
 use App\Services\Curl\CurlParser;
+use App\Services\Curl\ParsedCurl;
 use App\Services\Imports\MappedImportService;
 use App\Services\Imports\OpenApiMapper;
+use App\Services\Matching\EndpointMatcher;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Livewire\Livewire;
@@ -132,7 +134,7 @@ final class OpenApiImportTest extends TestCase
 
     // ── Parameters ───────────────────────────────────────────────────────────
 
-    public function test_path_parameter_enables_pattern_flag_and_substitutes_example_in_curl(): void
+    public function test_path_parameter_enables_pattern_flag_and_keeps_wildcard_segment_in_curl(): void
     {
         $json = $this->document([
             '/users/{id}' => ['get' => [
@@ -145,8 +147,12 @@ final class OpenApiImportTest extends TestCase
 
         $endpoint = MockEndpoint::query()->sole();
         self::assertTrue($endpoint->path_pattern_enabled);
-        // The example value is substituted into the curl URL.
-        self::assertStringContainsString('/users/42', $endpoint->raw_curl);
+        // The {id} segment stays a wildcard, so the imported mock answers any id, not only the example.
+        self::assertStringContainsString('/users/{id}', $endpoint->raw_curl);
+        $match = app(EndpointMatcher::class);
+        foreach (['https://api.test/users/42', 'https://api.test/users/abc'] as $url) {
+            self::assertTrue($match->match(new ParsedCurl('GET', $url, []))->endpoint->is($endpoint));
+        }
     }
 
     public function test_query_parameters_appended_to_url(): void

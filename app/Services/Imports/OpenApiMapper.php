@@ -242,28 +242,36 @@ final class OpenApiMapper implements ImportMapper
     {
         $warnings = [];
         $hasPathPattern = false;
-        $path = $pathTemplate;
 
-        // Path params: replace {param} with the example value. The placeholder
-        // signals that path_pattern_enabled should be set so MockDeck matches any value.
+        $examples = [];
         foreach ($params as $p) {
-            if ($p['in'] !== 'path') {
+            if ($p['in'] === 'path') {
+                $examples[$p['name']] = is_scalar($p['example']) ? (string) $p['example'] : $p['name'];
+            }
+        }
+
+        // MockDeck path patterns are whole-segment wildcards written as {name} in the stored URL, so a
+        // segment that is exactly {name} stays a wildcard. Anything else (partial segments such as
+        // /files/{name}.json, names with hyphens, repeated names) cannot be a wildcard and is
+        // replaced by its example value, matching that literal path only.
+        $seen = [];
+        $segments = [];
+        foreach (explode('/', $pathTemplate) as $segment) {
+            if (preg_match('/^\{([A-Za-z_][A-Za-z0-9_]*)\}$/D', $segment, $m) === 1 && ! in_array($m[1], $seen, true)) {
+                $seen[] = $m[1];
+                $hasPathPattern = true;
+                $warnings[] = "Path parameter {{$m[1]}} on {$pathTemplate} is matched as a wildcard segment.";
+                $segments[] = $segment;
+
                 continue;
             }
-            $placeholder = '{'.$p['name'].'}';
-            if (str_contains($path, $placeholder)) {
-                $example = is_scalar($p['example']) ? (string) $p['example'] : $p['name'];
-                $path = str_replace($placeholder, $example, $path);
-                $hasPathPattern = true;
-                $warnings[] = "Path parameter {{$p['name']}} on {$pathTemplate} will be matched as a wildcard pattern.";
+            if (str_contains($segment, '{') && preg_match('/\{[^}]+\}/', $segment) === 1) {
+                $segment = (string) preg_replace_callback('/\{([^}]+)\}/', static fn (array $m): string => $examples[$m[1]] ?? $m[1], $segment);
+                $warnings[] = "Path template {$pathTemplate} has a parameter that is not a whole segment with a simple name; it is matched literally as the example value.";
             }
+            $segments[] = $segment;
         }
-
-        // If any unreplaced {vars} remain, enable path pattern.
-        if (preg_match('/\{[^}]+\}/', $path) === 1) {
-            $path = (string) preg_replace('/\{([^}]+)\}/', '$1', $path);
-            $hasPathPattern = true;
-        }
+        $path = implode('/', $segments);
 
         $url = $baseUrl.$path;
 
